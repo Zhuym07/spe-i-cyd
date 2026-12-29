@@ -16,16 +16,16 @@
 <meta name="twitter:image" content="https://spe-i.ckar.fly/img/spe-i-og.png">
 <meta name="twitter:image:alt" content="SPE-I 基金会联络器与撑伞的维尔汀像素画">
 <link rel="stylesheet" href="/style.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SPE-I 基金会联络器","alternateName":"SPE-I CYD Communicator","url":"https://spe-i.ckar.fly/","applicationCategory":"UtilitiesApplication","operatingSystem":"ESP32","softwareVersion":"12.0.0","processorRequirements":"ESP32-2432S028R, classic ESP32, 4 MB flash","description":"ESP32 CYD 触屏像素动画、TF 卡 TXT 阅读和网页刷写。","downloadUrl":"https://spe-i.ckar.fly/firmware/spe-i-v12.bin","sameAs":"https://github.com/Zhuym07/spe-i-cyd","license":"https://github.com/Zhuym07/spe-i-cyd/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"},"author":{"@type":"Person","name":"Zhuym07","url":"https://github.com/Zhuym07"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SPE-I 基金会联络器","alternateName":"SPE-I CYD Communicator","url":"https://spe-i.ckar.fly/","applicationCategory":"UtilitiesApplication","operatingSystem":"ESP32","softwareVersion":"13.0.0","processorRequirements":"ESP32-2432S028R, classic ESP32, 4 MB flash","description":"ESP32 CYD 触屏像素动画、TF 卡 TXT 阅读和网页刷写。","downloadUrl":"https://spe-i.ckar.fly/firmware/spe-i-v13.bin","sameAs":"https://github.com/Zhuym07/spe-i-cyd","license":"https://github.com/Zhuym07/spe-i-cyd/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"},"author":{"@type":"Person","name":"Zhuym07","url":"https://github.com/Zhuym07"}}</script>
 </head><body>
 <header><div class="wrap bar"><a class="brand" href="/"><img width="32" height="32" src="/mark.svg" alt=""> SPE-I</a><nav><a href="#install">刷写</a><a href="#guide">操作指南</a><a href="#faq">常见问题</a><a href="https://github.com/Zhuym07/spe-i-cyd">GitHub ↗</a></nav></div></header>
 <main class="wrap">
 <section class="hero">
-<div><div class="kicker"><b></b> FIELD TERMINAL　/　V12.0.0</div>
+<div><div class="kicker"><b></b> FIELD TERMINAL　/　V13.0.0</div>
 <h1>基金会联络器</h1>
 <p class="lead">让维尔汀住进一块 2.8 英寸的小屏幕。<br>上电看一场暴雨，等车时翻几页书。</p>
 <p class="sub">《重返未来：1999》非官方同人项目 · ESP32 CYD</p>
-<div class="row"><a class="cta" href="#install">网页刷写　↓</a><a class="quiet" href="/firmware/spe-i-v12.bin" download>下载固件 .bin</a></div>
+<div class="row"><a class="cta" href="#install">网页刷写　↓</a><a class="quiet" href="/firmware/spe-i-v13.bin" download>下载固件 .bin</a></div>
 </div>
 <div class="showcase">
 <div class="device"><div class="rim"><img id="preview" width="320" height="240" src="/img/Idle.gif" alt="维尔汀互动待机像素动画预览"></div>
@@ -37,7 +37,7 @@
 <ol><li>先备份原固件，关闭串口监视器。</li><li>用 USB 数据线连接，在桌面 Chrome 或 Edge 打开本页。</li><li>选择写入方式，点击连接，选中联络器的串口。检测通过后再确认写入。</li></ol>
 <p>网页使用本地串口，固件校验和写入在浏览器内完成。网页不会读取 TF 卡文件或上传设备数据。</p>
 <a href="/firmware/SHA256SUMS">SHA-256 校验值</a>　<a href="https://github.com/Zhuym07/spe-i-cyd#install">命令行安装 ↗</a></div>
-<div class="console"><div class="bar"><strong>固件 V12.0.0</strong><code>ESP32 / 4 MB</code></div>
+<div class="console"><div class="bar"><strong>固件 V13.0.0</strong><code>ESP32 / 4 MB</code></div>
 <label><input type="radio" name="mode" value="upgrade" checked>升级现有 SPE-I</label>
 <label><input type="radio" name="mode" value="full">首次安装或重置</label>
 <p id="warning">检查分区表后只更新应用。保留校准与 PIN。V10 用户请先升级并逐本打开旧书，将进度迁移到原卡。</p>
@@ -52,6 +52,7 @@
 <details open><summary>重刷后还能接着读吗？</summary><p>从 V11 起，固件把页码、书签、字号和最近阅读写入 TF 卡的 <code>/SPE-I</code> 目录。备份时连同 TXT 一起复制，保持文件名和路径不变。V10 的旧进度需先通过升级模式迁移。若出现「卡写入失败」，请检查剩余空间和写保护。</p></details>
 <details><summary>访问码会加密文件吗？</summary><p>不会。可选四位 PIN 只限制本机入口。书和阅读记录都保存在卡上。首次安装会覆盖设备原程序、PIN、校准及旧版板上进度。</p></details>
 <details><summary>找不到串口，或者无法连接？</summary><p>检查数据线与 USB 串口驱动，关闭其他串口工具。连接时可按住 BOOT，轻按 EN 后释放 BOOT。芯片或容量不匹配时请停止。不要对刷写保护、加密或安全启动设备使用本工具。</p></details>
+<details><summary>怎样调背光和绿调？</summary><p>进入设置 → 背光与绿调，点选两排数字即可预览并保存。背光从 20% 到 100%，绿调从原色到深绿。左下角恢复默认。侧看偏白时可先试背光 3、绿调 4。</p></details>
 <details><summary>上电后画面反色、倒置或白屏？</summary><p>开机 3 秒后再操作。白屏或错行时，按住 BOOT 约 5 秒松开，每次换一档并保存。看红灯闪烁次数判断当前档位，1 为自动，2 为 ILI9341，3 为 ST7789，4 为 ILI9341V 兼容，5 为原生横屏。仅颜色或方向异常时，按住约 2 秒松开，循环切换显示组合。显示正常后重新校准。</p></details>
 <details><summary>可以在手机或普通 ESP32 开发板上使用吗？</summary><p>建议用桌面 Chrome 或 Edge 刷写。固件针对指定 CYD 设计，普通 ESP32 开发板缺少对应屏幕和触控接线。检测程序只能判断芯片和闪存，无法识别面板。</p></details>
 </section></main>

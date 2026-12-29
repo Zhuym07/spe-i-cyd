@@ -17,7 +17,7 @@ SPE-I is a fan-made Reverse: 1999 pocket communicator for the 2.8-inch Cheap Yel
 | 音频 | GPIO26 板载功放，另接匹配的无源喇叭 |
 | 存储 | FAT32 microSD，CS 5、SCK 18、MISO 19、MOSI 23 |
 | 触控 | CS 33、CLK 25、MISO 39、MOSI 32，软件 SPI 独立于存储卡 |
-| 版本 | V12，保留 V10 阅读位置的按书迁移 |
+| 版本 | V13，保留 V10 阅读位置的按书迁移 |
 
 <a id="install"></a>
 ## 安装与更新
@@ -25,15 +25,16 @@ SPE-I is a fan-made Reverse: 1999 pocket communicator for the 2.8-inch Cheap Yel
 1. 备份原程序和重要数据。用 USB 数据线连接电脑，关闭串口监视器。在桌面 Chrome 或 Edge 打开 [Web Serial 刷写器](https://spe-i.ckar.fly/#install)。
 2. 已有兼容 SPE-I 选「升级现有 SPE-I」。首次安装选「首次安装或重置」。连接后核对板型，再确认写入。不要用于加密或启用安全启动的设备。
 3. 升级核对分区表后仅写入应用区，保留 NVS。首次安装写入合并镜像，覆盖原程序、PIN、校准和板上进度。**V10 请先升级、插回原卡、逐本打开并检查进度，再考虑重置。**
-4. 首次使用按提示点四角和中心。短按 BOOT 重新校准。运行中按住约 2 秒松开，循环切换方向、反色和红蓝顺序。
-5. 白屏或错行时，等上电 3 秒后按住 BOOT 约 5 秒再松开。每次切换一档，板载红灯闪烁次数对应 1 自动、2 ILI9341、3 ST7789、4 ILI9341V 兼容、5 原生横屏。选择会保存并重置颜色和方向组合，画面正确后按提示校准。不要按住 BOOT 通电。
+4. 主菜单 → 设置 → 背光与绿调，可独立选择五档亮度和绿调，自动保存。默认亮度 5、绿调 1，左下角恢复默认。侧看偏白时可试亮度 3、绿调 4。
+5. 首次使用按提示点四角和中心。短按 BOOT 重新校准。运行中按住约 2 秒松开，循环切换方向、反色和红蓝顺序。
+6. 白屏或错行时，等上电 3 秒后按住 BOOT 约 5 秒再松开。每次切换一档，板载红灯闪烁次数对应 1 自动、2 ILI9341、3 ST7789、4 ILI9341V 兼容、5 原生横屏。选择会保存并重置颜色和方向组合，画面正确后按提示校准。不要按住 BOOT 通电。
 
 自动模式读取 0x04 和 0xD3，并用显存回读判断行宽。ILI9341V 可能与 ILI9341 共用 ID，先试标准配置，备用配置保留面板默认电压和伽马。无回读时默认标准横屏。仅适用于相同 SPI 接线与 XPT2046 电阻触摸板，不适用于电容触摸版。
 
-离线安装可下载 [合并镜像](https://spe-i.ckar.fly/firmware/spe-i-v12.bin) 并比对 [SHA256SUMS](https://spe-i.ckar.fly/firmware/SHA256SUMS)。以下为 esptool 4.x 的完整安装命令，替换串口后使用。它会覆盖设备设置。
+离线安装可下载 [合并镜像](https://spe-i.ckar.fly/firmware/spe-i-v13.bin) 并比对 [SHA256SUMS](https://spe-i.ckar.fly/firmware/SHA256SUMS)。以下为 esptool 4.x 的完整安装命令，替换串口后使用。它会覆盖设备设置。
 
 ```sh
-esptool.py --chip esp32 --port COM3 --baud 460800 write_flash 0x0 spe-i-v12.bin
+esptool.py --chip esp32 --port COM3 --baud 460800 write_flash 0x0 spe-i-v13.bin
 ```
 
 ## 操作

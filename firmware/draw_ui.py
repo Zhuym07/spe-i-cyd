@@ -46,8 +46,8 @@ im.paste(sprite,(32,65));txt(34,140,'VERTIN',18,1,True)
 txt(135,58,'维尔汀',24);txt(136,100,'职称   司辰',18);txt(136,136,'权限   外勤',18)
 for i in range(94):box(21+i*3,177,1+(i%7 in [0,2,3]),16 if i%4 else 20)
 for sound in [True,False]:
- page('设置','SET   /  05','点选切换          长按返回')
- for j,title in enumerate(['提示音       '+('开' if sound else '关'),'随机事件','触摸校准','操作说明','返回待机']):item(j,title,[4,2,3,1,0][j])
+ page('设置','SET   /  05','返回待机          主菜单')
+ for j,title in enumerate(['提示音       '+('开' if sound else '关'),'随机事件','触摸校准','操作说明','背光与绿调']):item(j,title,[4,2,3,1,4][j])
 page('操作说明','HELP  /  06','长按返回主菜单')
 for j,t in enumerate(['点礼帽或人物   互动','双击空白处     重播','左右滑动       切换动画','向上滑动       主菜单','待机按住三秒   校准']):txt(18,49+j*31,t,16)
 for note in ['依次轻按十字中心','请再按中央十字','位置偏差较大，请重试','保存失败，请重试']:
@@ -55,8 +55,18 @@ for note in ['依次轻按十字中心','请再按中央十字','位置偏差较
  box(85,52,150,24);txt(128,56,'触摸校准',16,0)
  txt(160-len(note)*8,154,note)
  txt(96,178,'按下后抬起手指')
+page('背光与绿调','LCD   /  07','恢复默认          返回设置')
+for y,label in [(48,'背光亮度'),(107,'绿调强度')]:
+ txt(16,y+12,label,20)
+ for i in range(5):
+  x=108+i*40
+  d.rectangle((x,y,x+34,y+42),outline=1,width=2)
+  txt(x+12,y+12,str(i+1),18,1,True)
+txt(17,171,'预览',16)
+box(59,167,244,26)
+box(61,169,240,22,0)
 raw=b''.join(p.tobytes() for p in pages)
-assert len(raw)==11*9600
+assert len(raw)==12*9600
 (root/'src/pages.h').write_text('static const uint8_t pages[] = {\n'+'\n'.join(','.join(map(str,raw[i:i+40]))+',' for i in range(0,len(raw),40))+'\n};\n')
 sheet=Image.new('RGB',(980,495),'#152319')
 for i,j in enumerate([0,1,3,4,6,2]):

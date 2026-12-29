@@ -50,11 +50,25 @@ uint16_t strip[320*8], ramp[280], colors[8];
 uint32_t epoch;
 int last=-1,mode;
 TaskHandle_t player=nullptr;
-enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP};
+enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP,LCD_MENU};
 Screen screen=HOME;
 bool muted=false;
 bool preferred=true;
 uint32_t uiTime=0,nextDraw=0,flashUntil=0;
+constexpr uint8_t duties[]={51,102,153,204,255};
+uint8_t brightness=4,greenLevel=0;
+bool pwmReady=false;
+void backlight(bool on){
+ if(pwmReady)ledcWrite(0,on?duties[brightness]:0);
+ else digitalWrite(BL,on?HIGH:LOW);
+}
+void setDisplay(uint8_t light,uint8_t green){
+ if(light==brightness && green==greenLevel)return;
+ brightness=light;greenLevel=green;
+ backlight(true);
+ settings.putUChar("lcdLook",green*5+light);
+ nextDraw=0;
+}
 
 void cue(int length){
  if(player)xTaskNotify(player,muted?128:length,eSetValueWithOverwrite);
@@ -129,10 +143,20 @@ void drawUI(){
  if(screen==IDLE){idleScene();return;}
  if(screen==INBOX){Shelf::draw();return;}
  int page=screen==MENU?0:screen==ARCHIVE?1:screen==SCAN?2:screen==IDCARD?3:screen==OPTIONS?4+muted:6;
+ if(screen==LCD_MENU)page=11;
  const auto bits=pages+page*9600;
  for(int i=0;i<76800;i++)pixels[i]=(bits[i/8]>>(7-i%8))&1;
  uint32_t t=millis()-uiTime;
  if(screen==SCAN)monitor();
+ if(screen==LCD_MENU){
+  for(int row=0;row<2;row++){
+   int x=108+40*(row?greenLevel:brightness),y=48+59*row;
+   for(int j=y;j<y+43;j++)for(int i=x;i<x+35;i++)pixels[320*j+i]^=1;
+   rect(x,y+45,35,3);
+  }
+  const uint8_t swatch[]={1,3,2,5,4,7,0,0};
+  for(int i=0;i<8;i++)rect(61+30*i,169,30,22,swatch[i]);
+ }
  if(screen==OPTIONS){
   rect(220,84,24,12);rect(222,86,20,8,0);rect(surprises?234:223,87,8,6);
  }
@@ -149,6 +173,16 @@ void click(Point p){
  }
  if(screen==HOME)return;
  if(screen==INBOX){Shelf::click(x,y);return;}
+ if(screen==LCD_MENU){
+  if(y>204){if(x<128)setDisplay(4,0);else if(x>=144)enter(OPTIONS);}
+  else if(x>=105 && x<305){
+   uint8_t level=(x-105)/40;
+   if(y>=41 && y<99)setDisplay(level,greenLevel);
+   else if(y>=100 && y<158)setDisplay(brightness,level);
+  }
+  return;
+ }
+ if(screen==OPTIONS && y>204 && x<144){idleStart();return;}
  if(y>204){if(screen==MENU)idleStart();else enter(MENU);return;}
  if(screen==SCAN){baseline();return;}
  if(y<39||row>=5)return;
@@ -165,7 +199,7 @@ void click(Point p){
   if(row==1){surprises=!surprises;settings.putBool("events",surprises);}
   if(row==2)startCal();
   if(row==3)enter(HELP);
-  if(row==4)idleStart();
+  if(row==4)enter(LCD_MENU);
   nextDraw=0;
  }
 }
@@ -225,7 +259,7 @@ bool wide(uint8_t flags){
  return (c&0x00c000)==0x00c000 && !(c&0xc000c0);
 }
 void panel(){
- digitalWrite(BL,LOW);
+ backlight(false);
  lcd.beginTransaction(SPISettings(2000000,MSBFIRST,SPI_MODE0));
  regWrite(1,{});delay(160);
  report();
@@ -273,6 +307,11 @@ void panel(){
 uint16_t rgb(int r,int g,int b){
  return ((r&248)<<8)|((g&252)<<3)|(b>>3);
 }
+uint16_t tinted(int r,int g,int b){
+ // Keep the original palette at level 1 and preserve dark ink contrast.
+ int lift=(g>80?(g-80)*greenLevel/28:0);
+ return rgb(r*(100-13*greenLevel)/100,min(255,g+lift),b*(100-17*greenLevel)/100);
+}
 void decode(int f){
  if(f==480||f==0)memset(pixels,0,sizeof pixels);
  uint32_t off[2];memcpy(off,frames+4*f,8);
@@ -297,10 +336,10 @@ void render(int f){
  } else {for(;last<f;)decode(++last);}
  int ms=screen!=HOME?2000+(millis()-uiTime)%10000:classic?f*100:f*1000/30;
  bool inv=!classic&&ms>=260&&ms<1760&&(ms-260)%500<120;
- auto color=[inv](int r,int g,int b){return inv?rgb(181-r,249-g,101-b):rgb(r,g,b);};
+ auto color=[inv](int r,int g,int b){return inv?tinted(181-r,249-g,101-b):tinted(r,g,b);};
  colors[1]=color(13,36,22);colors[2]=color(60,102,41);
- colors[3]=rgb(42,74,31);colors[4]=rgb(110,157,58);
- colors[5]=rgb(94,146,49);colors[6]=rgb(53,94,40);colors[7]=rgb(146,204,72);
+ colors[3]=tinted(42,74,31);colors[4]=tinted(110,157,58);
+ colors[5]=tinted(94,146,49);colors[6]=tinted(53,94,40);colors[7]=tinted(146,204,72);
  float power=.07f+.93f*constrain((ms-270)*.004f,0.f,1.f);
  for(int i=0;i<280;i++){
   float v=min(i,255)*power/255;
@@ -416,7 +455,7 @@ void gestures(){
  if(now-released>460&&!held)pending=false;
 }
 void setup(){
- Serial.begin(115200);delay(200);Serial.println("SPE-I v12");
+ Serial.begin(115200);delay(200);Serial.println("SPE-I v13");
  for(int p:{4,16,17,33,5}){pinMode(p,OUTPUT);digitalWrite(p,HIGH);}
  pinMode(0,INPUT_PULLUP);pinMode(36,INPUT);
  pinMode(BL,OUTPUT);digitalWrite(BL,LOW);
@@ -427,6 +466,10 @@ void setup(){
  classic=preferred=settings.getBool("classic",true);
  surprises=settings.getBool("events",true);
  muted=settings.getBool("mute",false);
+ uint8_t look=settings.getUChar("lcdLook",4);
+ if(look<25){brightness=look%5;greenLevel=look/5;}
+ pwmReady=ledcSetup(0,20000,8)>0;
+ if(pwmReady){ledcWrite(0,0);ledcAttachPin(BL,0);}
  touch.begin(25,39,32,33);pressure();
  lcd.begin(14,12,13,15);
  panel();
@@ -466,7 +509,7 @@ void loop(){
   digitalWrite(RED,HIGH);
   if(screen==INBOX&&!Shelf::dirty){delay(2);return;}
   if(!nextDraw||int32_t(millis()-nextDraw)>=0){
-   nextDraw=millis()+(screen==IDLE||screen==SCAN?66:150);render(0);digitalWrite(BL,HIGH);
+   nextDraw=millis()+(screen==IDLE||screen==SCAN?66:150);render(0);backlight(true);
   }
   delay(1);return;
  }
@@ -475,7 +518,7 @@ void loop(){
  int f=classic?(t<2400?t/100:24+((t-2400)%3200)/100):
     (t<16000?t*30/1000:480+((t-16000)%4500)*30/1000);
  if(f<last)last=479;
- if(f!=last){render(f);digitalWrite(BL,HIGH);}
+ if(f!=last){render(f);backlight(true);}
  delay(1);
 }
 
