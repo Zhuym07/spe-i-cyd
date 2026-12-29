@@ -7,15 +7,15 @@ const browser=await chromium.launch({channel:process.env.BROWSER||'chrome'});
 try{
  const page=await browser.newPage({viewport:{width:1200,height:630},deviceScaleFactor:2});
  await page.setContent(`<!doctype html><meta charset=utf-8><style>
- *{box-sizing:border-box}html{background:#101814}body{height:100vh;margin:0;overflow:hidden;background:radial-gradient(ellipse 590px 490px at 78% 44%,#354634,#101814 96%);color:#f4f4e9;font-family:Consolas,monospace}
- body:before{content:"";position:absolute;inset:0;background:radial-gradient(#b6d7a329 0.8px,transparent 1px) 0 0/17px 17px;mask-image:linear-gradient(90deg,transparent,#000 78%)}
+ *{box-sizing:border-box}html{background:#060c09}body{height:100vh;margin:0;overflow:hidden;background:radial-gradient(ellipse 440px 490px at 78% 44%,#354634,#060c09 96%);color:#ffffff;font-family:Consolas,monospace}
+ body:before{content:"";position:absolute;inset:0;background:radial-gradient(#b6d7a329 0.8px,transparent 1px) 0 0/17px 17px;mask-image:linear-gradient(90deg,transparent 44%,#000 78%)}
  main{position:absolute;top:64px;left:68px}
  header{display:flex;align-items:center;gap:17px;letter-spacing:3px;color:#bee990;font:bold 19px Consolas,monospace}
  svg{width:36px;height:36px}
- h1{font:bold 164px/.98 Arial,sans-serif;letter-spacing:-10px;margin:69px 0 8px -7px}
+ h1{font:bold 164px/.98 Arial,sans-serif;letter-spacing:-3px;margin:69px 0 8px -7px}
  h2{font:bold 70px/1.35 'Microsoft YaHei',sans-serif;letter-spacing:2px;margin:0}
- p{font:25px 'Microsoft YaHei',sans-serif;color:#c6d4c6;letter-spacing:2px;margin:28px 0}
- footer{position:absolute;left:68px;bottom:58px;font-size:19px;letter-spacing:1px;color:#b4bfb4;display:flex;align-items:center;gap:16px}
+ p{font:bold 27px 'Microsoft YaHei',sans-serif;color:#e0eddc;letter-spacing:2px;margin:28px 0}
+ footer{position:absolute;left:68px;bottom:58px;font-size:19px;letter-spacing:1px;color:#d2dfd3;display:flex;align-items:center;gap:16px}
  footer:before{content:'';display:block;width:67px;height:16px;background:repeating-linear-gradient(115deg,transparent 0 4px,#b6e38c 4px 8px)}
  article{position:absolute;width:520px;right:62px;top:89px;transform:rotate(-8deg);padding:21px 21px 0;border-radius:24px;border:3px solid #acaea8;box-shadow:0 3px 0 #9da099,0 9px 0 #676c67,0 16px #424941,0 17px 2px #202820,0 35px 44px #000b,inset 1px 1px 3px #fff,inset -2px -1px 4px #656859;background:linear-gradient(128deg,#f9f9ee,#bec0b7 35%,#eef0e9 65%,#9b9f97)}
  section{border-radius:10px;background:linear-gradient(135deg,#111214 15%,#454441 40%,#191a1c 69%,#515354);box-shadow:inset 3px 4px 3px #060805,inset -2px -2px 3px #d7dfd2,0 2px 1px white;padding:21px}
