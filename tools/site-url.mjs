@@ -1,5 +1,5 @@
 import {readFile, writeFile} from 'node:fs/promises';
-const base = 'https://spe-i-cyd-gitcheck.pages.dev';
+const base = 'https://spe-i.ckar.fly';
 const url = new URL(process.env.SITE_URL || base);
 if (url.protocol !== 'https:' || url.href !== url.origin + '/') {
   throw new Error('SITE_URL must be an HTTPS origin without a path');

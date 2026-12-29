@@ -32,7 +32,7 @@ await page.evaluate(()=>window.bad=false);await press();await page.click('#cance
 assert.deepEqual(await page.evaluate(()=>window.writes),[]);
 await press();await press();await page.check('[value=full]');await press();await press();
 assert.deepEqual(await page.evaluate(()=>window.writes),[65536,0]);
-await page.route('**/spe-i-v11.bin',r=>r.fulfill({body:'corrupt'}));await press();
+await page.route('**/spe-i-v12.bin',r=>r.fulfill({body:'corrupt'}));await press();
 assert.match(await page.locator('output').textContent(),/校验失败/);
 console.log('wrong chip, partition mismatch, cancel, upgrade, install, corrupt image OK');
 }finally{await browser.close()}

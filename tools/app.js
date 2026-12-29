@@ -23,11 +23,11 @@ async function release(){
 }
 cancel.onclick=async()=>{lock(true);await release();say('已断开，未写入。')};
 async function load(){
- const [a,b]=await Promise.all(['v11.json','spe-i-v11.bin'].map(f=>fetch('/firmware/'+f,{cache:'no-store'})));
+ const [a,b]=await Promise.all(['v12.json','spe-i-v12.bin'].map(f=>fetch('/firmware/'+f,{cache:'no-store'})));
  if(!a.ok||!b.ok)throw Error('固件下载失败，请刷新后重试。');
  manifest=await a.json();bytes=new Uint8Array(await b.arrayBuffer());
  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
- if(manifest.version!=='11.0.0'||sha!==manifest.sha256||bytes.length!==manifest.size||bytes[65536]!==233)throw Error('固件校验失败，已停止。');
+ if(manifest.version!=='12.0.0'||sha!==manifest.sha256||bytes.length!==manifest.size||bytes[65536]!==233)throw Error('固件校验失败，已停止。');
 }
 async function identify(){
  meter.hidden=true;

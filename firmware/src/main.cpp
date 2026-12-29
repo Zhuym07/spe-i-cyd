@@ -189,7 +189,26 @@ void report(){
  Serial.printf("ID04=%06x D3=%06x power=%02x madctl=%02x fmt=%02x\n",
   probe(4,3),probe(0xd3,3),probe(10,1),probe(11,1),probe(12,1));
 }
-bool portrait=false,reverseRows=false;
+// Manual presets also work on boards with no SDO connection.
+enum PanelPreset : uint8_t { AUTO_LCD, ILI_STD, ST_STD, ILI_ALT, NATIVE_LCD, PANEL_COUNT };
+uint8_t preset=AUTO_LCD;
+bool reverseRows=false;
+constexpr bool stSignature(uint32_t id){
+ return (id&0xffff)==0x8552 || (id&0xffff)==0x8585;
+}
+constexpr bool selectST(uint8_t p,uint32_t a,uint32_t b,uint32_t d3){
+ return p==ST_STD || (p==AUTO_LCD && (d3&0xffff)!=0x9341 &&
+                      a==b && stSignature(a));
+}
+constexpr bool nativeLayout(uint8_t p,bool nativeGreen,bool swapGreen){
+ return p==NATIVE_LCD || (p==AUTO_LCD && nativeGreen && !swapGreen);
+}
+static_assert(!selectST(AUTO_LCD,0xc0d9ff,0x40d9ff,0xffffff),"original CYD");
+static_assert(selectST(AUTO_LCD,0x858552,0x858552,0),"ST ID");
+static_assert(!selectST(AUTO_LCD,0x858552,0x858552,0x9341),"ILI ID");
+static_assert(selectST(ST_STD,0,0,0) && !selectST(ILI_ALT,0xffffff,0xffffff,0xffffff),"blind selection");
+static_assert(nativeLayout(AUTO_LCD,true,false) && !nativeLayout(AUTO_LCD,true,true)
+ && !nativeLayout(AUTO_LCD,false,false) && !nativeLayout(AUTO_LCD,false,true),"GRAM layout");
 void window(int w,int h){
  cmd(0x2a);lcd.write16(0);lcd.write16(w-1);
  cmd(0x2b);lcd.write16(0);lcd.write16(h-1);cmd(0x2c);
@@ -203,20 +222,27 @@ bool wide(uint8_t flags){
  digitalWrite(CS,HIGH);
  uint32_t c=probe(0x2e,3);
  Serial.printf("MADCTL=%02x row1=%06x (green=320)\n",flags,c);
- return (c&0x00f000)>0x004000;
+ return (c&0x00c000)==0x00c000 && !(c&0xc000c0);
 }
 void panel(){
- lcd.beginTransaction(SPISettings(4000000,MSBFIRST,SPI_MODE0));
+ digitalWrite(BL,LOW);
+ lcd.beginTransaction(SPISettings(2000000,MSBFIRST,SPI_MODE0));
  regWrite(1,{});delay(160);
  report();
- uint32_t id=probe(4,3);
- bool st=(id&65535)==0x8552 || (id&65535)==0x8585;
+ uint32_t id=probe(4,3), id2=probe(4,3), d3=probe(0xd3,3);
+ bool st=selectST(preset,id,id2,d3);
+ Serial.printf("LCD preset=%u ID=%06x/%06x D3=%06x ST=%d\n",preset,id,id2,d3,st);
  if(st){
   regWrite(0x11,{});delay(150);
   regWrite(0xb2,{12,12,0,0x33,0x33});
   regWrite(0xb7,{0x35});regWrite(0xbb,{0x19});
   regWrite(0xc0,{0x2c});regWrite(0xc2,{1});regWrite(0xc3,{0x12});
   regWrite(0xc4,{0x20});regWrite(0xc6,{15});regWrite(0xd0,{0xa4,0xa1});
+ }else if(preset==ILI_ALT){
+  // Conservative DCS path for 9341V-compatible panels with factory tuning.
+  // Leave factory power, VCOM and gamma values alone.
+  regWrite(0x11,{});delay(180);
+  regWrite(0x13,{});delay(20);
  }else{
   regWrite(0xef,{3,0x80,2});regWrite(0xcf,{0,0xc1,0x30});
   regWrite(0xed,{0x64,3,0x12,0x81});regWrite(0xe8,{0x85,0,0x78});
@@ -230,12 +256,12 @@ void panel(){
  digitalWrite(CS,LOW);
  cmd(0x3a,0x55);
  digitalWrite(CS,HIGH);
- bool nativeWide=wide(0), swappedWide=wide(0x20);
- portrait=!nativeWide&&!swappedWide;
- reverseRows=nativeWide;
- Serial.printf("USB right, reverseRows=%d\n",reverseRows);
- uint8_t flags=(nativeWide?0xc0:swappedWide?0x20:0)^(mode&1?0xc0:0)^(mode&4?8:0);
- Serial.printf("using flags %02x software rotation %d\n",flags,portrait);
+ bool nativeWide=preset==AUTO_LCD && wide(0);
+ bool swappedWide=preset==AUTO_LCD && wide(0x20);
+ reverseRows=nativeLayout(preset,nativeWide,swappedWide);
+ uint8_t flags=(reverseRows?0xc0:0x20)^(mode&1?0xc0:0)^(mode&4?8:0);
+ if(!st && !reverseRows)flags^=8; // BGR glass on standard ILI modules
+ Serial.printf("USB right, MADCTL=%02x reverseRows=%d\n",flags,reverseRows);
  digitalWrite(CS,LOW);
  cmd(0x36,flags);
  cmd((bool(mode&2)^st)?0x21:0x20);
@@ -281,16 +307,15 @@ void render(int f){
   ramp[i]=color(167*v,226*v,88*v);
  }
  int line=screen==INBOX?299:f*117/30%300;
- lcd.beginTransaction(SPISettings(27000000,MSBFIRST,SPI_MODE0));
+ lcd.beginTransaction(SPISettings(preset==AUTO_LCD?27000000:20000000,MSBFIRST,SPI_MODE0));
  digitalWrite(CS,LOW);
- window(portrait?240:320,portrait?320:240);
+ window(320,240);
  for(int y=0;y<240;y+=8){
   for(int j=0;j<8;j++){
    int row=reverseRows?239-y-j:y+j;
    int pos=row*320,b=beam[300+row-line];
    for(int x=0;x<320;x++,pos++){
-    int index=portrait?(239-pos%240)*320+319-pos/240:pos;
-    int k=pixels[index];strip[320*j+x]=k?colors[k]:ramp[shade[index]+(portrait?beam[300+index/320-line]:b)];
+    int k=pixels[pos];strip[320*j+x]=k?colors[k]:ramp[shade[pos]+b];
    }
   }
   for(auto &v:strip)v=__builtin_bswap16(v);
@@ -391,12 +416,14 @@ void gestures(){
  if(now-released>460&&!held)pending=false;
 }
 void setup(){
- Serial.begin(115200);delay(200);Serial.println("SPE-I v11");
+ Serial.begin(115200);delay(200);Serial.println("SPE-I v12");
  for(int p:{4,16,17,33,5}){pinMode(p,OUTPUT);digitalWrite(p,HIGH);}
  pinMode(0,INPUT_PULLUP);pinMode(36,INPUT);
  pinMode(BL,OUTPUT);digitalWrite(BL,LOW);
  pinMode(DC,OUTPUT);pinMode(CS,OUTPUT);digitalWrite(CS,HIGH);
- settings.begin("spe1v4",false);mode=settings.getUChar("mode",0);
+ settings.begin("spe1v4",false);mode=settings.getUChar("mode",0)&7;
+ preset=settings.getUChar("lcdPreset",AUTO_LCD);
+ if(preset>=PANEL_COUNT)preset=AUTO_LCD;
  classic=preferred=settings.getBool("classic",true);
  surprises=settings.getBool("events",true);
  muted=settings.getBool("mute",false);
@@ -415,10 +442,19 @@ void loop(){
  static uint32_t down=0;
  bool key=!digitalRead(0);
  if(key&&!down)down=millis();
+ if(key && down && millis()-down>=4000)digitalWrite(RED,LOW);
  if(!key&&down){
   unsigned held=millis()-down;down=0;
   if(held>40&&screen==INBOX)Shelf::close();
-  if(held>1200){mode=(mode+1)%8;settings.putUChar("mode",mode);panel();loadMap();startCal();}
+  if(held>=4000){
+   preset=(preset+1)%PANEL_COUNT;
+   mode=0;settings.putUChar("mode",0);settings.putUChar("lcdPreset",preset);
+   for(int i=0;i<=preset;++i){
+    digitalWrite(RED,LOW);delay(90);digitalWrite(RED,HIGH);delay(110);
+   }
+   panel();loadMap();startCal();
+  }
+  else if(held>1200){mode=(mode+1)%8;settings.putUChar("mode",mode);panel();loadMap();startCal();}
   else if(held>40)startCal();
  }
  if(screen==INBOX)Shelf::tick();
