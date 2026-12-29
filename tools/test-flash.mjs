@@ -32,6 +32,18 @@ await page.evaluate(()=>window.bad=false);await press();await page.click('#cance
 assert.deepEqual(await page.evaluate(()=>window.writes),[]);
 await press();await press();await page.check('[value=full]');await press();await press();
 assert.deepEqual(await page.evaluate(()=>window.writes),[65536,0]);
+let failed=0;
+await page.route('**/firmware/v14.json*',r=>{failed++;return r.fulfill({status:404})});
+await press();
+assert.equal(failed,2);
+assert.match(await page.locator('output').textContent(),/v14.json.*HTTP 404/);
+assert.doesNotMatch(await page.locator('output').textContent(),/数据线/);
+await page.unroute('**/firmware/v14.json*');
+await page.route('**/spe-i-v14.bin',r=>r.fulfill({status:503}),{times:1});
+await press();
+assert.equal(await page.locator('#connect').textContent(),'确认覆盖并安装');
+await page.click('#cancel');
+assert.deepEqual(await page.evaluate(()=>window.writes),[65536,0]);
 await page.route('**/spe-i-v14.bin',r=>r.fulfill({body:'corrupt'}));await press();
 assert.match(await page.locator('output').textContent(),/校验失败/);
 console.log('wrong chip, partition mismatch, cancel, upgrade, install, corrupt image OK');

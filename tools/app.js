@@ -22,18 +22,43 @@ async function release(){
  ready=false;loader=transport=null;cancel.hidden=true;btn.textContent='连接设备';lock(false);
 }
 cancel.onclick=async()=>{lock(true);await release();say('已断开，未写入。')};
+class FirmwareError extends Error {}
+async function download(name,format){
+ const url=new URL('/firmware/'+name,location.origin);
+ url.search=new URL(import.meta.url).search;
+ for(let attempt=0;attempt<2;attempt++){
+  if(attempt){
+   say('正在重新下载 '+name+'…');
+   url.searchParams.set('retry',Date.now());
+  }
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),30000);
+  let reason='网络请求失败';
+  try{
+   const r=await fetch(url,{cache:'no-store',signal:controller.signal});
+   if(!r.ok)reason='HTTP '+r.status;
+   else if(r.headers.get('content-type')?.includes('text/html'))reason='返回了网页';
+   else return await r[format]();
+  }catch(err){
+   if(err.name==='AbortError')reason='下载超时';
+   if(err.name==='SyntaxError')reason='清单格式错误';
+  }finally{clearTimeout(timeout)}
+  if(attempt)throw new FirmwareError(name+' 下载失败（'+reason+'）。请刷新本页后重试，尚未打开串口。');
+ }
+}
 async function load(){
- const [a,b]=await Promise.all(['v14.json','spe-i-v14.bin'].map(f=>fetch('/firmware/'+f,{cache:'no-store'})));
- if(!a.ok||!b.ok)throw Error('固件下载失败，请刷新后重试。');
- manifest=await a.json();bytes=new Uint8Array(await b.arrayBuffer());
+ manifest=await download('v14.json','json');
+ if(manifest?.version!=='14.0.0')throw new FirmwareError('固件清单版本不符，请刷新本页。');
+ bytes=new Uint8Array(await download('spe-i-v14.bin','arrayBuffer'));
  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
- if(manifest.version!=='14.0.0'||sha!==manifest.sha256||bytes.length!==manifest.size||bytes[65536]!==233)throw Error('固件校验失败，已停止。');
+ if(sha!==manifest.sha256||bytes.length!==manifest.size||bytes[65536]!==233)throw new FirmwareError('固件校验失败，已停止。请刷新本页后重试。');
 }
 async function identify(){
  meter.hidden=true;
  const port=await navigator.serial.requestPort();
- say('核对固件及设备，请稍候…');
+ say('正在下载并校验固件…');
  await load();
+ say('固件已校验，正在连接串口…');
  transport=new Transport(port,false);
  loader=new ESPLoader({transport,baudrate:460800,terminal:{write(){},writeLine(){},clean(){}}});
  await loader.main();
@@ -64,7 +89,8 @@ btn.onclick=async()=>{
  try{if(writing)await write();else await identify()}
  catch(e){
   await release();
-  say(e.name==='NotFoundError'?'已取消选择。':(writing?'写入未完成。':'未写入。')+(e.message||'连接失败')+' 请检查数据线和串口占用。');
+  if(e instanceof FirmwareError)say('未写入。'+e.message);
+  else say(e.name==='NotFoundError'?'已取消选择。':(writing?'写入未完成。':'未写入。')+(e.message||'连接失败')+(e.name==='NetworkError'?' 请检查数据线和串口占用。':''));
  }finally{lock(false)}
 };
 window.addEventListener('beforeunload',e=>{if(busy&&ready){e.preventDefault();e.returnValue=''}});

@@ -6,6 +6,10 @@ if (url.protocol !== 'https:' || url.href !== url.origin + '/') {
 }
 for (const name of ['index.html','robots.txt','sitemap.xml','llms.txt']) {
   const file = 'site/' + name;
-  const text = await readFile(file, 'utf8');
+  let text = await readFile(file, 'utf8');
+  const commit = process.env.CF_PAGES_COMMIT_SHA;
+  if (name === 'index.html' && /^[a-f0-9]{40}$/i.test(commit || '')) {
+    text = text.replace('src="/app.js"', 'src="/app.js?build='+commit+'"');
+  }
   await writeFile(file, text.replaceAll(base, url.origin));
 }
