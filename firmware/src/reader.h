@@ -247,37 +247,36 @@ void draw(){
   after=layout(mark.pos,true);
   int bar=limit?int(304ull*after/limit):0;
   rect(8,206,304,1,4);rect(8,205,bar,3);
-  text(9,215,msg.length()?msg:after>=limit?"末页":"目录",120);
-  text(119,215,String(mark.num)+" / "+(total?String(total):"..."));
-  text(260,215,mark.markNum&&mark.bookmark==mark.pos?"已标记":"选项");
+  text(9,215,msg.length()?msg:mark.markNum&&mark.bookmark==mark.pos?"已标记":"选项",105);
+  text(106,215,String(mark.num)+"/"+(total?String(total):"..."),222);
   return;
  }
  title("收件箱",state==LIST?String(listAt/5+1)+" / "+String((count+4)/5):state==JUMP?"PAGE":state==TOOLS?"TXT":state==EMPTY?"TF":"PIN");
  if(state==ASK){
   text(20,58,msg.length()?msg:"访问设置");text(20,92,"可设置四位数字访问码。");
   text(20,118,"仅限本机，文件保持原样。");
-  btn(10,160,145,49,"跳过");btn(164,160,146,49,"设置");
+  btn(10,151,145,48,"跳过");btn(164,151,146,48,"设置");
  }else if(state==EMPTY){
   text(16,69,msg);text(16,106,"位置  /  或  /Books");
-  btn(10,157,145,48,"返回");btn(164,157,146,48,"重新读取");
+  btn(10,151,300,48,"重新读取");
  }else if(state==LIST){
   for(int i=listAt;i<min(count,listAt+5);i++){
    int y=40+(i-listAt)*33;
    String name=files[i].substring(files[i].lastIndexOf('/')+1);
    text(10,y,String(i+1));text(43,y,name.substring(0,name.length()-4),308);rect(9,y+24,300,1,3);
   }
-  if(msg.length())text(12,215,msg);
-  else {text(10,215,"上一页");text(128,215,"访问码");text(259,215,"下一页");}
+  if(msg.length())text(12,215,msg,219);
+  else {text(10,215,"上一页");text(84,215,"访问码");text(157,215,"下一页");}
  }else if(state==TOOLS){
   text(10,40,files[book]);
   String actions[]={"返回正文","返回目录","添加书签",mark.markNum?String("书签 ")+mark.markNum:"暂无书签","跳转页码",zoom==1?"放大字号":"标准字号"};
   for(int k=0;k<6;k++)btn(9+(k%2)*154,67+(k/2)*47,146,43,actions[k]);
-  text(12,216,msg.length()?msg:String("第 ")+mark.num+" 页    "+(enc==0?"UTF-8":enc==1?"GB2312":"UTF-16"));
+  text(12,216,msg.length()?msg:String("第 ")+mark.num+" 页 "+(enc==0?"UTF-8":enc==1?"GB2312":"UTF-16"),222);
  }else{
   text(14,41,msg.length()?msg:state==JUMP?"输入页码":state==LOGIN?"输入访问码":state==CREATE?"设置访问码":"再次输入");
   String dots;for(int j=0;j<input.length();j++)dots+="* ";
   text(205,41,state==JUMP?input:dots);
-  for(int i=0;i<12;i++)btn(9+(i%3)*102,67+i/3*42,97,38,i==9?"删除":i==10?"0":i==11?"确认":String(i+1));
+  for(int i=0;i<12;i++)btn(9+(i%3)*102,65+i/3*35,97,32,i==9?"删除":i==10?"0":i==11?"确认":String(i+1));
  }
 }
 void pin(){
@@ -308,23 +307,24 @@ void turn(bool forward){
 }
 void click(int x,int y){
  usedAt=millis();dirty=true;nextDraw=0;
- if(state==ASK&&y>=150){
+ if(state==ASK&&y>=150&&y<201){
   if(x<160){uint8_t off=0;if(settings.putBytes("pin10",&off,1)==1)mount();else change(ASK,"保存失败");}
   else change(CREATE);
- }else if(state==EMPTY&&y>=150){
-  if(x<160)exitToMenu();else mount();
+ }else if(state==EMPTY&&y>=150&&y<201){
+  mount();
  }else if(state==LIST){
   if(y>=201){
-   if(x<107)listAt=max(0,listAt-5);
-   else if(x>=213){if(listAt+5<count)listAt+=5;}
+   if(y<205||x>=220)return;
+   if(msg.length()){msg="";return;}
+   if(x<72)listAt=max(0,listAt-5);
+   else if(x>=145){if(listAt+5<count)listAt+=5;}
    else {input="";change(ASK);}
    msg="";
   }else if(y>=34){
    int i=listAt+(y-34)/33;if(i<count&&i<listAt+5)openBook(i);
   }
  }else if(state==READ){
-  if(y>=205&&x<105){file.close();wanted=0;change(LIST);}
-  else if(y>=205||(x>=104&&x<216)){wanted=0;change(TOOLS);}
+  if(y>=205||(x>=104&&x<216)){wanted=0;change(TOOLS);}
   else turn(x>=216);
  }else if(state==TOOLS&&y>=64&&y<207){
   int k=2*((y-64)/47)+(x>=160);
@@ -336,8 +336,8 @@ void click(int x,int y){
   if(k==5){zoom=3-zoom;resetIndex();change(READ);save();}
  }else if((state==LOGIN||state==CREATE||state==CONFIRM||state==JUMP)&&y>=64&&x>=5&&x<315){
   if(state==LOGIN&&blockUntil&&int32_t(blockUntil-millis())>0){msg="请稍后再试";return;}
-  int k=(y-64)/42*3+(x-5)/103;
-  if(y>=232||k>=12)return;
+  int k=(y-64)/35*3+(x-5)/103;
+  if(y>=204||k>=12)return;
   msg="";
   if(k==9){if(input.length())input.remove(input.length()-1);}
   else if(k==11){
@@ -350,7 +350,11 @@ void click(int x,int y){
 void back(){
  usedAt=millis();wanted=0;
  if(state==READ){file.close();change(LIST);}
- else if(state==TOOLS||state==JUMP)change(READ);
+ else if(state==JUMP){input="";change(TOOLS);}
+ else if(state==TOOLS)change(READ);
+ else if(state==CONFIRM){first=input="";change(CREATE);}
+ else if(state==CREATE){first=input="";change(ASK);}
+ else if(state==ASK&&mounted)change(LIST);
  else exitToMenu();
 }
 void launch(){begin();if(state==LIST)mount();}
@@ -363,8 +367,10 @@ void testLayout(){
  buf[0]=0xd6;buf[1]=0xd0;enc=1;cursor=0;
  ok=ok&&code()==0x4e2d;
  enc=0;cursor=0;limit=bufSize=0;
- state=CREATE;click(50,80);click(149,210);click(240,166);click(145,80);click(240,210);
+ state=CREATE;click(50,80);click(149,185);click(240,150);click(145,80);click(240,185);
  ok=ok&&state==CONFIRM&&first=="1092";
+ back();ok=ok&&state==CREATE&&!first.length();back();ok=ok&&state==ASK;
+ state=JUMP;back();ok=ok&&state==TOOLS;back();ok=ok&&state==READ;
  first=input="";state=ASK;
  Serial.printf("TXT layout/GB/PIN test: %s\n",ok?"OK":"FAIL");
 }

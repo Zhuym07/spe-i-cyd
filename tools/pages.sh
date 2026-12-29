@@ -8,4 +8,4 @@ python tools/release.py
 npm run build
 node tools/site-url.mjs
 test -s site/app.js
-test -s site/firmware/spe-i-v13.bin
+test -s site/firmware/spe-i-v14.bin

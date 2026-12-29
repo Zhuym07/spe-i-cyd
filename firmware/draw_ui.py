@@ -30,32 +30,32 @@ def item(j,title,icon):
  if icon==3:r(0,1,24,18);r(4,5,4,4);l((4,15),(6,11),(9,15));l((13,7),(20,7));l((13,12),(20,12))
  if icon==4:
   for a,b in [(3,6),(10,16),(17,10)]:l((0,a),(24,a));r(b,a-2,4,4)
-page('基金会联络器','SPE-I  /  01','点选功能          返回待机')
+page('基金会联络器','SPE-I  /  01','点选功能')
 for j,title in enumerate(['动画档案','收件箱','神秘术监测','身份凭证','设置']):item(j,title,j)
-page('动画档案','PLAY  /  02','长按返回          主菜单')
+page('动画档案','PLAY  /  02','点选播放')
 for j,title in enumerate(['联络器来电','暴雨将至','维尔汀待机']):item(j,title,0)
 txt(22,162,'播放后回到待机',16)
-page('神秘术监测','ARC   /  03','轻点重置基线      长按返回')
+page('神秘术监测','ARC   /  03','轻点重置基线')
 txt(18,49,'环境光响应',16);txt(198,49,'波动强度',16)
 for x in range(18,306,12):
  for y in range(80,173,12):box(x,y,2,2)
 txt(18,181,'遮挡感光窗，观察曲线变化',16)
-page('基金会通行证','ID    /  04','ST. PAVLOV        长按返回')
+page('基金会通行证','ID    /  04','ST. PAVLOV')
 d.rectangle((19,52,115,163),outline=1,width=2)
 im.paste(sprite,(32,65));txt(34,140,'VERTIN',18,1,True)
 txt(135,58,'维尔汀',24);txt(136,100,'职称   司辰',18);txt(136,136,'权限   外勤',18)
 for i in range(94):box(21+i*3,177,1+(i%7 in [0,2,3]),16 if i%4 else 20)
 for sound in [True,False]:
- page('设置','SET   /  05','返回待机          主菜单')
+ page('设置','SET   /  05','返回待机')
  for j,title in enumerate(['提示音       '+('开' if sound else '关'),'随机事件','触摸校准','操作说明','背光与绿调']):item(j,title,[4,2,3,1,4][j])
-page('操作说明','HELP  /  06','长按返回主菜单')
+page('操作说明','HELP  /  06','右下角返回上级')
 for j,t in enumerate(['点礼帽或人物   互动','双击空白处     重播','左右滑动       切换动画','向上滑动       主菜单','待机按住三秒   校准']):txt(18,49+j*31,t,16)
 for note in ['依次轻按十字中心','请再按中央十字','位置偏差较大，请重试','保存失败，请重试']:
  im=Image.new('1',(320,240));pages.append(im);d=ImageDraw.Draw(im);d.fontmode='1'
  box(85,52,150,24);txt(128,56,'触摸校准',16,0)
  txt(160-len(note)*8,154,note)
  txt(96,178,'按下后抬起手指')
-page('背光与绿调','LCD   /  07','恢复默认          返回设置')
+page('背光与绿调','LCD   /  07','恢复默认')
 for y,label in [(48,'背光亮度'),(107,'绿调强度')]:
  txt(16,y+12,label,20)
  for i in range(5):

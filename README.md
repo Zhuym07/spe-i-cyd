@@ -17,7 +17,7 @@ SPE-I is a fan-made Reverse: 1999 pocket communicator for the 2.8-inch Cheap Yel
 | 音频 | GPIO26 板载功放，另接匹配的无源喇叭 |
 | 存储 | FAT32 microSD，CS 5、SCK 18、MISO 19、MOSI 23 |
 | 触控 | CS 33、CLK 25、MISO 39、MOSI 32，软件 SPI 独立于存储卡 |
-| 版本 | V13，保留 V10 阅读位置的按书迁移 |
+| 版本 | V14，保留 V10 阅读位置的按书迁移 |
 
 <a id="install"></a>
 ## 安装与更新
@@ -31,15 +31,15 @@ SPE-I is a fan-made Reverse: 1999 pocket communicator for the 2.8-inch Cheap Yel
 
 自动模式读取 0x04 和 0xD3，并用显存回读判断行宽。ILI9341V 可能与 ILI9341 共用 ID，先试标准配置，备用配置保留面板默认电压和伽马。无回读时默认标准横屏。仅适用于相同 SPI 接线与 XPT2046 电阻触摸板，不适用于电容触摸版。
 
-离线安装可下载 [合并镜像](https://spe-i.ckar.fly/firmware/spe-i-v13.bin) 并比对 [SHA256SUMS](https://spe-i.ckar.fly/firmware/SHA256SUMS)。以下为 esptool 4.x 的完整安装命令，替换串口后使用。它会覆盖设备设置。
+离线安装可下载 [合并镜像](https://spe-i.ckar.fly/firmware/spe-i-v14.bin) 并比对 [SHA256SUMS](https://spe-i.ckar.fly/firmware/SHA256SUMS)。以下为 esptool 4.x 的完整安装命令，替换串口后使用。它会覆盖设备设置。
 
 ```sh
-esptool.py --chip esp32 --port COM3 --baud 460800 write_flash 0x0 spe-i-v13.bin
+esptool.py --chip esp32 --port COM3 --baud 460800 write_flash 0x0 spe-i-v14.bin
 ```
 
 ## 操作
 
-- 左右划切换来电和暴雨动画，双击空白处重播。上划打开菜单，长按返回。待机点礼帽、点人物或连续轻点会触发不同动作。
+- 左右划切换来电和暴雨动画，双击空白处重播。上划打开菜单，轻点右下角返回上一级。播放时轻点右下角回菜单，长按仍可返回。待机点礼帽、点人物或连续轻点会触发不同动作。
 - 需要稳定拍摄时关闭设置中的随机事件。「神秘术监测」由环境光传感器驱动，供道具展示。
 - 收件箱读取卡根目录和 `/Books` 下共最多 96 个 TXT。推荐 UTF-8，也支持 GB2312 和带 BOM 的 UTF-16，字库以简体中文为主。左右翻页，点中间调字号、跳页或加书签。
 - 阅读位置、书签、每本书的字号和最近打开记录保存在卡上 `/SPE-I/`。按路径、大小和文件开头匹配；备份时保留原路径和记录目录。两份记录轮流写入，校验失败时回退至上次可读的记录。断电后再插拔卡。

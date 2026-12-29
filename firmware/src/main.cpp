@@ -138,16 +138,30 @@ void drawCalibration(){
  rect(p.x-16,p.y-1,33,3);rect(p.x-1,p.y-16,3,33);
  rect(p.x-6,p.y-6,13,13);rect(p.x-4,p.y-4,9,9,0);rect(p.x-1,p.y-1,3,3);
 }
+void backKey(){
+ rect(224,210,88,28);
+ Shelf::text(262,216,"返回",308,0);
+ rect(238,223,16,2,0);rect(252,217,2,7,0);
+ for(int i=0;i<6;i++)rect(237+i,223-i,2,2,0),rect(237+i,223+i,2,2,0);
+}
+bool inBackKey(Point p){return p.x>=220 && p.y>=205;}
+void goBack(){
+ if(screen==INBOX)Shelf::back();
+ else if(screen==MENU)idleStart();
+ else if(screen==LCD_MENU||screen==HELP)enter(OPTIONS);
+ else enter(MENU);
+}
 void drawUI(){
  if(screen==CAL){drawCalibration();return;}
  if(screen==IDLE){idleScene();return;}
- if(screen==INBOX){Shelf::draw();return;}
+ if(screen==INBOX){Shelf::draw();backKey();return;}
  int page=screen==MENU?0:screen==ARCHIVE?1:screen==SCAN?2:screen==IDCARD?3:screen==OPTIONS?4+muted:6;
  if(screen==LCD_MENU)page=11;
  const auto bits=pages+page*9600;
  for(int i=0;i<76800;i++)pixels[i]=(bits[i/8]>>(7-i%8))&1;
  uint32_t t=millis()-uiTime;
  if(screen==SCAN)monitor();
+ backKey();
  if(screen==LCD_MENU){
   for(int row=0;row<2;row++){
    int x=108+40*(row?greenLevel:brightness),y=48+59*row;
@@ -171,10 +185,11 @@ void click(Point p){
   else if(abs(x-actorX)<81&&y>=actorY+34&&y<actorY+178)react(x,y);
   return;
  }
+ if(inBackKey(p)){goBack();return;}
  if(screen==HOME)return;
  if(screen==INBOX){Shelf::click(x,y);return;}
  if(screen==LCD_MENU){
-  if(y>204){if(x<128)setDisplay(4,0);else if(x>=144)enter(OPTIONS);}
+  if(y>204){if(x<128)setDisplay(4,0);}
   else if(x>=105 && x<305){
    uint8_t level=(x-105)/40;
    if(y>=41 && y<99)setDisplay(level,greenLevel);
@@ -183,7 +198,7 @@ void click(Point p){
   return;
  }
  if(screen==OPTIONS && y>204 && x<144){idleStart();return;}
- if(y>204){if(screen==MENU)idleStart();else enter(MENU);return;}
+ if(y>204)return;
  if(screen==SCAN){baseline();return;}
  if(y<39||row>=5)return;
  if(screen==MENU){
@@ -420,9 +435,7 @@ void gestures(){
  if(held&&raw&&!consumed&&screen!=CAL&&now-pressed>=850){
   consumed=true;pending=false;
   if(!calibrated)startCal();
-  else if(screen==MENU)idleStart();
-  else if(screen==INBOX)Shelf::back();
-  else enter(MENU);
+  else goBack();
  }
  if(held&&raw&&fromHome&&consumed&&now-pressed>=3000&&screen==MENU){
   fromHome=false;startCal();
@@ -444,6 +457,7 @@ void gestures(){
   if(home&&abs(dx)>55&&abs(dx)>abs(dy)){pending=false;playFilm(!classic);return;}
   if(home&&dy<-43){pending=false;enter(MENU);return;}
   tap=activeMap.map(p);
+  if(screen==HOME&&inBackKey(tap)){pending=false;goBack();return;}
   if(home&&screen==IDLE&&((abs(tap.x-actorX)<81&&tap.y>=actorY+34&&tap.y<actorY+178)||tap.y>205)){
    pending=false;click(tap);return;
   }
@@ -455,7 +469,7 @@ void gestures(){
  if(now-released>460&&!held)pending=false;
 }
 void setup(){
- Serial.begin(115200);delay(200);Serial.println("SPE-I v13");
+ Serial.begin(115200);delay(200);Serial.println("SPE-I v14");
  for(int p:{4,16,17,33,5}){pinMode(p,OUTPUT);digitalWrite(p,HIGH);}
  pinMode(0,INPUT_PULLUP);pinMode(36,INPUT);
  pinMode(BL,OUTPUT);digitalWrite(BL,LOW);
