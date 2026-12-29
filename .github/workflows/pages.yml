@@ -1,0 +1,29 @@
+name: Build and deploy Pages
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install platformio==6.1.19 esptool==4.11.0
+      - run: pio run -d firmware
+      - run: python tools/release.py
+      - run: npm ci --ignore-scripts && npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+        env:
+          BROWSER: chromium
+      - run: npx --yes wrangler@4.118.0 pages deploy site --project-name spe-i-cyd --branch main
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

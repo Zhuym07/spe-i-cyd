@@ -1,0 +1,38 @@
+// Run using the same UI as production, replacing the physical transport only.
+import {chromium} from 'playwright';
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const browser=await chromium.launch({channel:process.env.BROWSER||'chrome'});
+try{
+const page=await browser.newPage();
+const mock=`
+class Transport {async disconnect(){}}
+class ESPLoader {
+ async main(){this.chip={CHIP_NAME:window.testChip||'ESP32'};this.IS_STUB=true}
+ async detectFlashSize(){return '4MB'}
+ async flashMd5sum(addr){return addr===32768?(window.bad?'wrong':manifest.partition):addr?manifest.app:manifest.full}
+ async writeFlash(o){window.writes.push(o.fileArray[0].address);o.reportProgress(0,5,10)}
+ async after(){}
+}
+`;
+const src=(await readFile('tools/app.js','utf8')).replace(/^import .*;/,mock);
+await page.addInitScript(()=>{window.writes=[];Object.defineProperty(navigator,'serial',{value:{requestPort:async()=>({})}})});
+await page.route('https://test.invalid/**',async route=>{
+ const u=new URL(route.request().url()).pathname;
+ if(u==='/app.js')return route.fulfill({contentType:'text/javascript',body:src});
+ await route.fulfill({path:'site'+(u==='/'?'/index.html':u)});
+});
+await page.goto('https://test.invalid/');
+const press=async()=>{await page.click('#connect');await page.waitForFunction(()=>!document.querySelector('#connect').disabled)};
+await page.evaluate(()=>window.testChip='ESP32-S3');await press();
+assert.match(await page.locator('output').textContent(),/仅支持/);
+await page.evaluate(()=>{window.testChip='ESP32';window.bad=true});await press();
+assert.match(await page.locator('output').textContent(),/不匹配/);
+await page.evaluate(()=>window.bad=false);await press();await page.click('#cancel');
+assert.deepEqual(await page.evaluate(()=>window.writes),[]);
+await press();await press();await page.check('[value=full]');await press();await press();
+assert.deepEqual(await page.evaluate(()=>window.writes),[65536,0]);
+await page.route('**/spe-i-v11.bin',r=>r.fulfill({body:'corrupt'}));await press();
+assert.match(await page.locator('output').textContent(),/校验失败/);
+console.log('wrong chip, partition mismatch, cancel, upgrade, install, corrupt image OK');
+}finally{await browser.close()}

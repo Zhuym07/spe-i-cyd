@@ -1,0 +1,73 @@
+# SPE-I 基金会联络器 · ESP32 CYD
+
+[网页刷写](https://spe-i-cyd.pages.dev/#install) · [使用指南](https://spe-i-cyd.pages.dev/#guide) · [固件校验](https://spe-i-cyd.pages.dev/firmware/SHA256SUMS) · [授权说明](NOTICE.md)
+
+**SPE-I** 是给 ESP32-2432S028R 制作的《重返未来：1999》非官方同人联络器。这里维护 ESP32 固件和 Cloudflare Pages 网页刷写器。支持维尔汀像素待机、开机动画、触屏交互和离线 TF 卡 TXT 阅读。
+
+SPE-I is a fan-made Reverse: 1999 pocket communicator for the 2.8-inch Cheap Yellow Display. This repository includes Arduino / PlatformIO firmware and a self-hosted Web Serial installer. No cloud account, Wi-Fi connection or mobile app is required on the device.
+
+![SPE-I 互动待机动作预览](https://spe-i-cyd.pages.dev/img/Idle.gif)
+
+## 设备
+
+| 项目 | 适配范围 |
+| --- | --- |
+| 主控 | 经典 ESP32，4 MB Flash，ESP32-2432S028R |
+| 屏幕 | 320 × 240，2.8 英寸，XPT2046 电阻触摸。不同批次 LCD 可能不兼容 |
+| 音频 | GPIO26 板载功放，另接匹配的无源喇叭 |
+| 存储 | FAT32 microSD，CS 5、SCK 18、MISO 19、MOSI 23 |
+| 触控 | CS 33、CLK 25、MISO 39、MOSI 32，软件 SPI 独立于存储卡 |
+| 版本 | V11，保留 V10 阅读位置的按书迁移 |
+
+<a id="install"></a>
+## 安装与更新
+
+1. 备份原程序和重要数据。用 USB 数据线连接电脑，关闭串口监视器。在桌面 Chrome 或 Edge 打开 [Web Serial 刷写器](https://spe-i-cyd.pages.dev/#install)。
+2. 已有兼容 SPE-I 选「升级现有 SPE-I」。首次安装选「首次安装或重置」。连接后核对板型，再确认写入。不要用于加密或启用安全启动的设备。
+3. 升级核对分区表后仅写入应用区，保留 NVS。首次安装写入合并镜像，覆盖原程序、PIN、校准和板上进度。**V10 请先升级、插回原卡、逐本打开并检查进度，再考虑重置。**
+4. 首次使用按提示点四角和中心。若显示方向或颜色不对，运行中长按 BOOT 超过 1.2 秒松开切换组合。短按 BOOT 重新校准。
+
+离线安装可下载 [合并镜像](https://spe-i-cyd.pages.dev/firmware/spe-i-v11.bin) 并比对 [SHA256SUMS](https://spe-i-cyd.pages.dev/firmware/SHA256SUMS)。以下为 esptool 4.x 的完整安装命令，替换串口后使用。它会覆盖设备设置。
+
+```sh
+esptool.py --chip esp32 --port COM3 --baud 460800 write_flash 0x0 spe-i-v11.bin
+```
+
+## 操作
+
+- 左右划切换来电和暴雨动画，双击空白处重播。上划打开菜单，长按返回。待机点礼帽、点人物或连续轻点会触发不同动作。
+- 需要稳定拍摄时关闭设置中的随机事件。「神秘术监测」由环境光传感器驱动，供道具展示。
+- 收件箱读取卡根目录和 `/Books` 下共最多 96 个 TXT。推荐 UTF-8，也支持 GB2312 和带 BOM 的 UTF-16，字库以简体中文为主。左右翻页，点中间调字号、跳页或加书签。
+- 阅读位置、书签、每本书的字号和最近打开记录保存在卡上 `/SPE-I/`。按路径、大小和文件开头匹配；备份时保留原路径和记录目录。两份记录轮流写入，校验失败时回退至上次可读的记录。断电后再插拔卡。
+- 四位 PIN 只保护本机入口，卡内文件和进度未加密。三分钟无操作退出收件箱。
+- 白屏、触摸异常或串口无法连接，请先看 [常见问题](https://spe-i-cyd.pages.dev/#faq)。反馈时提供板型、端口类型、屏幕现象和版本，请勿上传 PIN、个人文件或设备备份。
+
+## 从源码构建
+
+使用 PlatformIO Core 6、Python 3.11+ 和 Node.js 22。仓库含必需的点阵、声音及字库资源，编译不依赖系统中文字体。请从仓库根目录执行。
+
+```sh
+pio run -d firmware
+python tools/release.py
+npm ci --ignore-scripts
+npm run build
+python -m http.server 8080 --directory site
+```
+
+运行 release.py 的 Python 环境需能导入 esptool 4.11.0 的依赖，可在虚拟环境安装 `pip install esptool==4.11.0`。脚本读取 PlatformIO 工具包生成合并镜像和校验清单。浏览器打开 http://localhost:8080 。安装 Chrome 后执行 `npm test` 检查页面、生成分享图并模拟串口分支。模拟测试不能代替实板测试。
+
+| 路径 | 内容 |
+| --- | --- |
+| firmware/src | 设备程序、手势、阅读器与像素待机 |
+| firmware/*.bin | 编译输入资源，不能直接烧录 |
+| firmware/*.py、tools/encode.py | 点阵、字体和音频生成脚本。重新生成需要 Pillow、NumPy、SciPy 及对应 Windows 字体 |
+| tools/app.js | 串口授权、芯片容量检查、分区比对、固件校验和写入 |
+| site | 静态落地页与站点元数据。生成的 app.js 和部署镜像不进 Git |
+
+## Cloudflare Pages
+
+本项目用 Direct Upload。完成以上构建后，执行 `wrangler pages deploy site --project-name spe-i-cyd --branch main`。仓库同时提供自愿启用的 GitHub Actions 工作流，配置仓库 Secrets 中的 CLOUDFLARE_ACCOUNT_ID 和 CLOUDFLARE_API_TOKEN 后可在 Actions 手动部署。令牌只需对应账户的 Pages 编辑权限，勿写入仓库。自建站点需替换域名、仓库链接和项目名。
+
+## 授权
+
+原创代码采用 [GPL-3.0-only](LICENSE)。原角色和标识归各自权利人。美术、字体与第三方库见 [NOTICE.md](NOTICE.md)。不含 3D 模型和打印文件。

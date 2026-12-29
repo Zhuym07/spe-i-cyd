@@ -1,0 +1,371 @@
+#include <SD.h>
+#include <mbedtls/sha256.h>
+namespace Shelf {
+extern const uint8_t data[] asm("_binary_reader_bin_start");
+extern const uint8_t dataEnd[] asm("_binary_reader_bin_end");
+const uint16_t *gb=(const uint16_t*)data,*codes=gb+8178;
+constexpr int N=7544;
+const uint8_t* glyph(uint32_t c){
+ auto it=std::lower_bound(codes,codes+N,c);
+ if(it==codes+N||*it!=c)it=std::lower_bound(codes,codes+N,0x25a1);
+ return (const uint8_t*)(codes+N)+32*(it-codes);
+}
+int width(uint32_t c){return c<128?8:16;}
+void paint(int x,int y,uint32_t c,int scale=1,int ink=1){
+ if(c<=32||c==0x3000)return;
+ const auto b=glyph(c);
+ for(int j=0;j<16;j++)for(int i=0;i<width(c);i++)
+  if(b[j*2+i/8]&(128>>(i%8)))rect(x+i*scale,y+j*scale,scale,scale,ink);
+}
+template<class F> uint32_t utf(int c,F get){
+ if(c<128)return c;
+ int n=c<194?0:c<224?1:c<240?2:c<245?3:0;
+ if(!n)return 0x25a1;
+ uint32_t v=c&(127>>(n+1));
+ while(n--){int b=get();if((b&192)!=128)return 0x25a1;v=(v<<6)|(b&63);}
+ return v;
+}
+void text(int x,int y,String s,int end=314,int ink=1){
+ const auto *p=(const uint8_t*)s.c_str();
+ while(*p){
+  int c=*p++;uint32_t u=utf(c,[&](){return *p?int(*p++):-1;});
+  if(x+width(u)>end)return;
+  paint(x,y,u,1,ink);x+=width(u);
+ }
+}
+void title(String label,String tag){
+ rect(6,5,308,26);text(13,10,label,205,0);text(303-tag.length()*8,10,tag,310,0);
+}
+void btn(int x,int y,int w,int h,String s){
+ rect(x,y,w,h);rect(x+1,y+1,w-2,h-2,0);
+ int len=0;for(int j=0;j<s.length();j++)if((s[j]&192)!=128)len+=uint8_t(s[j])<128?8:16;
+ text(x+(w-len)/2,y+(h-16)/2,s);
+}
+enum State {ASK,CREATE,CONFIRM,LOGIN,LIST,READ,TOOLS,EMPTY,JUMP};
+State state;
+File file;
+String files[96],input,first,msg,tag;
+int count=0,listAt=0,book=0,enc=0,zoom=1,failures=0;
+bool mounted=false,dirty=true,failed=false;
+uint32_t usedAt,blockUntil=0,cursor=0,limit=0,base=0,bufStart=0,bufSize=0;
+uint8_t buf[4096];
+struct Mark{uint32_t pos=0,num=1,bookmark=0,markNum=0;};
+Mark mark;
+// Two alternating slots. Never truncate the last verified record.
+struct Record {
+ uint32_t magic=0x53504531,serial=0;
+ Mark value;
+ uint32_t size=0,scale=1,check=0;
+};
+static_assert(sizeof(Record)==36,"card record format");
+uint32_t checksum(const Record &r){
+ uint32_t h=2166136261u;
+ const uint8_t* bytes=(const uint8_t*)&r;
+ for(size_t j=0;j<sizeof(r)-4;j++)h=(h^bytes[j])*16777619u;
+ return h;
+}
+String slot(String key,int n){return "/SPE-I/"+key+String(n)+".dat";}
+bool readRecord(String key,int n,Record& out){
+ String path=slot(key,n);
+ if(!SD.exists(path))return false;
+ File f=SD.open(path,FILE_READ);
+ if(!f||f.size()!=sizeof(Record)||f.read((uint8_t*)&out,sizeof(out))!=sizeof(out))return false;
+ return out.magic==0x53504531&&out.serial&&out.check==checksum(out);
+}
+bool loadRecord(String key,Record& out){
+ Record a,b;bool va=readRecord(key,0,a),vb=readRecord(key,1,b);
+ if(!va&&!vb)return false;
+ out=va&&(!vb||a.serial>b.serial)?a:b;return true;
+}
+uint32_t revision=0;
+bool storeRecord(String key,Record record,uint32_t& rev){
+ if(!SD.exists("/SPE-I")&&!SD.mkdir("/SPE-I"))return false;
+ record.serial=rev+1;record.check=checksum(record);
+ int n=record.serial&1;
+ File f=SD.open(slot(key,n),FILE_WRITE);
+ if(!f||f.write((uint8_t*)&record,sizeof(record))!=sizeof(record))return false;
+ f.flush();f.close();Record check;
+ if(!readRecord(key,n,check)||check.check!=record.check)return false;
+ rev=record.serial;return true;
+}
+uint32_t after=0;
+void change(State next,String m=""){
+ state=next;msg=m;dirty=true;nextDraw=0;usedAt=millis();
+}
+void close(){
+ file.close();if(mounted){SD.end();mounted=false;}
+ input="";first="";count=0;
+}
+void exitToMenu(){close();enter(MENU);}
+void begin(){
+ close();enter(INBOX);
+ change(!settings.isKey("pin10")?ASK:settings.getBytesLength("pin10")==48?LOGIN:LIST);
+}
+void listDir(const char* dir){
+ File folder=SD.open(dir);
+ if(!folder||!folder.isDirectory())return;
+ while(count<96){
+  File f=folder.openNextFile();if(!f)break;
+  String path=f.path(),name=f.name();name.toLowerCase();
+  if(!f.isDirectory()&&!name.startsWith(".")&&name.endsWith(".txt"))files[count++]=path;
+  f.close();
+ }
+ folder.close();
+}
+void mount(){
+ close();listAt=0;
+ mounted=SD.begin(5,SPI,8000000,"/sd",4,false);
+ if(!mounted){change(EMPTY,"未检测到存储卡");return;}
+ listDir("/");
+ if(SD.exists("/Books"))listDir("/Books");
+ if(!count){change(EMPTY,"未找到 TXT 文件");return;}
+ std::sort(files,files+count);
+ Record last;
+ uint32_t recent=loadRecord("recent",last)?last.value.pos:settings.getUInt("recent10",0);
+ for(int j=0;j<count;j++){
+  uint32_t h=2166136261u;for(char c:files[j])h=(h^uint8_t(c))*16777619u;
+  if(h==uint32_t(recent)){std::swap(files[0],files[j]);break;}
+ }
+ change(LIST);
+}
+int take(){
+ if(cursor>=limit)return -1;
+ if(cursor<bufStart||cursor>=bufStart+bufSize){
+  if(!file.seek(cursor)){failed=true;return -1;}
+  bufStart=cursor;bufSize=file.read(buf,min((uint32_t)sizeof buf,limit-cursor));
+  if(!bufSize||bufSize>sizeof buf){failed=true;return -1;}
+ }
+ return buf[cursor++-bufStart];
+}
+int code(){
+ int a=take();if(a<0)return -1;
+ if(enc>=2){int b=take();if(b<0)return -1;return enc==2?a+256*b:b+256*a;}
+ if(enc==1&&a>=128){
+  int b=take();return a>=161&&a<=247&&b>=161&&b<=254?gb[(a-161)*94+b-161]:0x25a1;
+ }
+ return utf(a,take);
+}
+uint32_t layout(uint32_t offset,bool draw){
+ cursor=offset;int x=8,y=6;
+ int rows=zoom==1?10:5;
+ for(int row=0;row<rows&&cursor<limit&&!failed;){
+  uint32_t before=cursor;int c=code();if(c<0)break;
+  if(c==13){uint32_t saved=cursor;if(code()!=10)cursor=saved;c=10;}
+  if(c==10){x=8;y+=20*zoom;row++;continue;}
+  if(c==9)c=0x3000;
+  if(c<32)continue;
+  int w=width(c)*zoom;
+  if(x+w>312){
+   row++;x=8;y+=20*zoom;
+   if(row==rows){cursor=before;break;}
+  }
+  if(draw)paint(x,y,c,zoom);
+  x+=w;
+ }
+ return cursor;
+}
+uint32_t pageMap[2048];
+uint32_t indexed=0,indexPos=0,total=0,wanted=0;
+void resetIndex(){indexed=total=wanted=0;indexPos=base;pageMap[0]=base;}
+void save(){
+ Record r;r.value=mark;r.size=limit;r.scale=zoom;
+ if(!storeRecord(tag,r,revision))msg="卡写入失败";
+}
+void indexTick(){
+ if(state==EMPTY||!file||total||failed||(state!=READ&&state!=JUMP&&state!=TOOLS))return;
+ uint32_t start=micros();
+ do{
+  if(indexed%32==0&&indexed<65536)pageMap[indexed/32]=indexPos;
+  auto end=layout(indexPos,false);
+  if(mark.pos>=indexPos&&mark.pos<end){mark.num=indexed+1;mark.pos=indexPos;dirty=true;}
+  if(mark.markNum&&mark.bookmark>=indexPos&&mark.bookmark<end){mark.markNum=indexed+1;mark.bookmark=indexPos;}
+  if(end<=indexPos||failed){failed=true;break;}
+  indexPos=end;++indexed;
+  if(indexPos>=limit){total=indexed;dirty=true;break;}
+ }while(micros()-start<3500);
+}
+void go(uint32_t n){
+ if(total)n=min(total,n);
+ if(!n)n=1;
+ if(n>indexed+1){wanted=n;msg="正在定位";dirty=true;return;}
+ uint32_t block=min((n-1)/32,2047u);
+ if(block*32>=indexed&&block)block--;
+ uint32_t pos=pageMap[block];
+ for(uint32_t j=block*32+1;j<n&&!failed;j++)pos=layout(pos,false);
+ if(failed)return;
+ wanted=0;mark.num=n;mark.pos=pos;change(READ);save();
+}
+void tick(){
+ if(millis()-usedAt>=180000){exitToMenu();return;}
+ indexTick();
+ if(wanted&&(total||indexed>=wanted))go(wanted);
+ if(failed){failed=false;file.close();change(EMPTY,"读取失败，请检查存储卡");}
+}
+void openBook(int i){
+ book=i;file.close();file=SD.open(files[i],FILE_READ);
+ if(!file||!file.size()){file.close();change(LIST,"文件为空或不可读");return;}
+ limit=file.size();bufSize=cursor=0;failed=false;
+ int a=take(),b=take(),c=take();
+ base=0;enc=0;
+ if(a==239&&b==187&&c==191)base=3;
+ else if(a==255&&b==254){base=2;enc=2;}
+ else if(a==254&&b==255){base=2;enc=3;}
+ else{
+  cursor=0;
+  while(cursor<min(4096u,limit)){
+   int ch=take();if(ch<0)break;
+   if(ch>=128&&utf(ch,take)==0x25a1){enc=1;break;}
+  }
+ }
+ if(failed||limit<=base){failed=false;file.close();change(LIST,"无可读内容");return;}
+ uint32_t h=2166136261u;for(char ch:files[i])h=(h^uint8_t(ch))*16777619u;
+ Record recent;
+ if(!loadRecord("recent",recent)||recent.value.pos!=h){
+  recent.value.pos=h;uint32_t rev=recent.serial;storeRecord("recent",recent,rev);
+ }
+ h^=limit;
+ for(int j=0;j<min(96u,bufSize);j++)h=(h^buf[j])*16777619u;
+ tag="b"+String(h,HEX);zoom=settings.getBool("large10",false)?2:1;
+ mark=Mark();mark.pos=base;
+ Record saved;revision=0;
+ bool found=loadRecord(tag,saved);
+ if(found){
+  revision=saved.serial;
+  if(saved.size==limit){mark=saved.value;zoom=saved.scale==2?2:1;}
+ }else if(settings.isKey(tag.c_str())&&settings.getBytesLength(tag.c_str())==sizeof mark)
+  settings.getBytes(tag.c_str(),&mark,sizeof mark);
+ if(!mark.num||mark.num>limit||mark.pos>=limit||mark.pos<base){mark=Mark();mark.pos=base;}
+ if(mark.bookmark>=limit||mark.bookmark<base||mark.markNum>limit)mark.markNum=0;
+ if(mark.pos>=limit||mark.pos<base)mark.pos=base;
+ resetIndex();change(READ);
+ if(!found)save();
+}
+void draw(){
+ if(!dirty)return;
+ dirty=false;memset(pixels,0,sizeof pixels);
+ if(state==READ){
+  after=layout(mark.pos,true);
+  int bar=limit?int(304ull*after/limit):0;
+  rect(8,206,304,1,4);rect(8,205,bar,3);
+  text(9,215,msg.length()?msg:after>=limit?"末页":"目录",120);
+  text(119,215,String(mark.num)+" / "+(total?String(total):"..."));
+  text(260,215,mark.markNum&&mark.bookmark==mark.pos?"已标记":"选项");
+  return;
+ }
+ title("收件箱",state==LIST?String(listAt/5+1)+" / "+String((count+4)/5):state==JUMP?"PAGE":state==TOOLS?"TXT":state==EMPTY?"TF":"PIN");
+ if(state==ASK){
+  text(20,58,msg.length()?msg:"访问设置");text(20,92,"可设置四位数字访问码。");
+  text(20,118,"仅限本机，文件保持原样。");
+  btn(10,160,145,49,"跳过");btn(164,160,146,49,"设置");
+ }else if(state==EMPTY){
+  text(16,69,msg);text(16,106,"位置  /  或  /Books");
+  btn(10,157,145,48,"返回");btn(164,157,146,48,"重新读取");
+ }else if(state==LIST){
+  for(int i=listAt;i<min(count,listAt+5);i++){
+   int y=40+(i-listAt)*33;
+   String name=files[i].substring(files[i].lastIndexOf('/')+1);
+   text(10,y,String(i+1));text(43,y,name.substring(0,name.length()-4),308);rect(9,y+24,300,1,3);
+  }
+  if(msg.length())text(12,215,msg);
+  else {text(10,215,"上一页");text(128,215,"访问码");text(259,215,"下一页");}
+ }else if(state==TOOLS){
+  text(10,40,files[book]);
+  String actions[]={"返回正文","返回目录","添加书签",mark.markNum?String("书签 ")+mark.markNum:"暂无书签","跳转页码",zoom==1?"放大字号":"标准字号"};
+  for(int k=0;k<6;k++)btn(9+(k%2)*154,67+(k/2)*47,146,43,actions[k]);
+  text(12,216,msg.length()?msg:String("第 ")+mark.num+" 页    "+(enc==0?"UTF-8":enc==1?"GB2312":"UTF-16"));
+ }else{
+  text(14,41,msg.length()?msg:state==JUMP?"输入页码":state==LOGIN?"输入访问码":state==CREATE?"设置访问码":"再次输入");
+  String dots;for(int j=0;j<input.length();j++)dots+="* ";
+  text(205,41,state==JUMP?input:dots);
+  for(int i=0;i<12;i++)btn(9+(i%3)*102,67+i/3*42,97,38,i==9?"删除":i==10?"0":i==11?"确认":String(i+1));
+ }
+}
+void pin(){
+ if(state==CREATE){first=input;input="";change(CONFIRM);return;}
+ if(state==CONFIRM&&input!=first){first=input="";change(CREATE,"不一致，重新设置");return;}
+ uint8_t token[48]={},hash[32]={},material[20]={};
+ if(state==LOGIN){
+  if(settings.getBytes("pin10",token,48)!=48){exitToMenu();return;}
+ }else esp_fill_random(token,16);
+ memcpy(material,token,16);memcpy(material+16,input.c_str(),4);
+ mbedtls_sha256_ret(material,20,hash,0);
+ first=input="";
+ if(state==LOGIN&&memcmp(hash,token+16,32)){
+  if(++failures>=5){blockUntil=millis()+30000;failures=0;change(LOGIN,"请稍后再试");}
+  else change(LOGIN,"访问码错误");
+  return;
+ }
+ if(state==CONFIRM){
+  memcpy(token+16,hash,32);
+  if(settings.putBytes("pin10",token,48)!=48){change(ASK,"保存失败");return;}
+ }
+ failures=0;mount();
+}
+void turn(bool forward){
+ if(wanted)return;
+ if(forward&&after<limit&&after>mark.pos){mark.pos=after;mark.num++;change(READ);save();}
+ else if(!forward&&mark.num>1)go(mark.num-1);
+}
+void click(int x,int y){
+ usedAt=millis();dirty=true;nextDraw=0;
+ if(state==ASK&&y>=150){
+  if(x<160){uint8_t off=0;if(settings.putBytes("pin10",&off,1)==1)mount();else change(ASK,"保存失败");}
+  else change(CREATE);
+ }else if(state==EMPTY&&y>=150){
+  if(x<160)exitToMenu();else mount();
+ }else if(state==LIST){
+  if(y>=201){
+   if(x<107)listAt=max(0,listAt-5);
+   else if(x>=213){if(listAt+5<count)listAt+=5;}
+   else {input="";change(ASK);}
+   msg="";
+  }else if(y>=34){
+   int i=listAt+(y-34)/33;if(i<count&&i<listAt+5)openBook(i);
+  }
+ }else if(state==READ){
+  if(y>=205&&x<105){file.close();wanted=0;change(LIST);}
+  else if(y>=205||(x>=104&&x<216)){wanted=0;change(TOOLS);}
+  else turn(x>=216);
+ }else if(state==TOOLS&&y>=64&&y<207){
+  int k=2*((y-64)/47)+(x>=160);
+  if(k==0)change(READ);
+  if(k==1){file.close();change(LIST);}
+  if(k==2){mark.bookmark=mark.pos;mark.markNum=mark.num;msg="书签已保存";save();}
+  if(k==3&&mark.markNum){mark.pos=mark.bookmark;mark.num=mark.markNum;change(READ);save();}
+  if(k==4){input="";change(JUMP);}
+  if(k==5){zoom=3-zoom;resetIndex();change(READ);save();}
+ }else if((state==LOGIN||state==CREATE||state==CONFIRM||state==JUMP)&&y>=64&&x>=5&&x<315){
+  if(state==LOGIN&&blockUntil&&int32_t(blockUntil-millis())>0){msg="请稍后再试";return;}
+  int k=(y-64)/42*3+(x-5)/103;
+  if(y>=232||k>=12)return;
+  msg="";
+  if(k==9){if(input.length())input.remove(input.length()-1);}
+  else if(k==11){
+   if(state==JUMP){int n=input.toInt();if(n>0){change(READ);go(n);}}
+   else if(input.length()==4)pin();
+   else msg="请输入四位数字";
+  }else if(input.length()<(state==JUMP?6:4))input+=String((k+1)%11);
+ }
+}
+void back(){
+ usedAt=millis();wanted=0;
+ if(state==READ){file.close();change(LIST);}
+ else if(state==TOOLS||state==JUMP)change(READ);
+ else exitToMenu();
+}
+void launch(){begin();if(state==LIST)mount();}
+void testLayout(){
+ // RAM-only regression test before display power-up. Never accesses user files.
+ for(int i=0;i<200;i++)memcpy(buf+3*i,"中",3);
+ bufStart=0;bufSize=limit=600;enc=0;zoom=1;
+ bool ok=(uintptr_t(dataEnd)-uintptr_t(data)==272852)&&layout(0,true)==570&&layout(570,false)==600;
+ zoom=2;ok=ok&&layout(0,false)==135;zoom=1;
+ buf[0]=0xd6;buf[1]=0xd0;enc=1;cursor=0;
+ ok=ok&&code()==0x4e2d;
+ enc=0;cursor=0;limit=bufSize=0;
+ state=CREATE;click(50,80);click(149,210);click(240,166);click(145,80);click(240,210);
+ ok=ok&&state==CONFIRM&&first=="1092";
+ first=input="";state=ASK;
+ Serial.printf("TXT layout/GB/PIN test: %s\n",ok?"OK":"FAIL");
+}
+}
