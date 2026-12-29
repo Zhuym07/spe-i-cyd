@@ -7,8 +7,7 @@
     "@espressif/esptool-js": "0.8.3"
   },
   "scripts": {
-    "build": "esbuild tools/app.js --bundle --format=esm --minify --legal-comments=inline --outfile=site/app.js",
-    "postbuild": "node tools/licenses.mjs",
+    "build": "esbuild tools/app.js --bundle --format=esm --minify --legal-comments=inline --outfile=site/app.js && node tools/licenses.mjs",
     "test": "node tools/test.mjs && node tools/test-flash.mjs"
   },
   "license": "GPL-3.0-only",
