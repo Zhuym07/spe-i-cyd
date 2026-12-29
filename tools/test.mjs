@@ -18,7 +18,12 @@ try{
  await page.goto(process.argv[2]||'http://127.0.0.1:'+server.address().port);
  await page.waitForFunction(()=>!document.querySelector('output').textContent.includes('正在检查'));
  assert.equal(await page.locator('h1').count(),1);
- if(!process.argv[2])await page.screenshot({path:'site/img/card.png'});
+ const og=await page.locator('[property="og:image"]').getAttribute('content');
+ assert.equal(og,await page.locator('[name="twitter:image"]').getAttribute('content'));
+ assert.deepEqual(await page.evaluate(async url=>{
+  const im=new Image();im.src=new URL(url).pathname;await im.decode();
+  return [im.naturalWidth,im.naturalHeight];
+ },og),[1200,630]);
  for(const t of ['阅读','来电','待机']){
   await page.getByRole('button',{name:t}).click();
   await page.locator('#preview').evaluate(img=>img.decode());

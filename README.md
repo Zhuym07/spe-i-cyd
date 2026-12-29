@@ -54,7 +54,7 @@ npm run build
 python -m http.server 8080 --directory site
 ```
 
-运行 release.py 的 Python 环境需能导入 esptool 4.11.0 的依赖，可在虚拟环境安装 `pip install esptool==4.11.0`。脚本读取 PlatformIO 工具包生成合并镜像和校验清单。浏览器打开 http://localhost:8080 。安装 Chrome 后执行 `npm test` 检查页面、生成分享图并模拟串口分支。模拟测试不能代替实板测试。
+运行 release.py 的 Python 环境需能导入 esptool 4.11.0 的依赖，可在虚拟环境安装 `pip install esptool==4.11.0`。脚本读取 PlatformIO 工具包生成合并镜像和校验清单。浏览器打开 http://localhost:8080 。安装 Chrome 后执行 `npm test` 检查页面、分享图尺寸并模拟串口分支。需要重新绘制分享图时，在安装微软雅黑和 Chrome 的 Windows 上运行 `node tools/cover.mjs`。模拟测试不能代替实板测试。
 
 | 路径 | 内容 |
 | --- | --- |
@@ -71,3 +71,4 @@ python -m http.server 8080 --directory site
 ## 授权
 
 原创代码采用 [GPL-3.0-only](LICENSE)。原角色和标识归各自权利人。美术、字体与第三方库见 [NOTICE.md](NOTICE.md)。不含 3D 模型和打印文件。
+
