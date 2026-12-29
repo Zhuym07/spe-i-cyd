@@ -1,6 +1,7 @@
 node_modules/
 .wrangler/
 .pio/
+.pages-venv/
 __pycache__/
 .env*
 *.3mf

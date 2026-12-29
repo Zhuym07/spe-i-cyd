@@ -1,7 +1,7 @@
 # SPE-I CYD Communicator
 > Unofficial Reverse: 1999 fan firmware for ESP32-2432S028R. 基金会联络器，非官方同人作品。
-- [Overview and USB installer](https://spe-i-cyd.pages.dev/): classic ESP32, 4 MB flash, 2.8-inch 320×240 resistive CYD.
+- [Overview and USB installer](https://spe-i-cyd-gitcheck.pages.dev/): classic ESP32, 4 MB flash, 2.8-inch 320×240 resistive CYD.
 - [Code, build and migration](https://github.com/Zhuym07/spe-i-cyd): GPL-3.0-only code. Art and fonts are separate.
-- [Firmware checksums](https://spe-i-cyd.pages.dev/firmware/SHA256SUMS)
-- [Operation and FAQ](https://spe-i-cyd.pages.dev/#guide)
+- [Firmware checksums](https://spe-i-cyd-gitcheck.pages.dev/firmware/SHA256SUMS)
+- [Operation and FAQ](https://spe-i-cyd-gitcheck.pages.dev/#guide)
 V11 includes two pixel animations, an interactive idle character and a TXT reader under 收件箱. Copy UTF-8 .txt files to / or /Books on a FAT32 microSD. Reading progress and bookmarks live under /SPE-I on that card. PIN is device-local, not file encryption. For V10, upgrade first and open each book to migrate before resetting. Factory installation overwrites board settings.

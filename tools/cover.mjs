@@ -25,7 +25,7 @@ try{
  b{height:18px;width:18px;border-radius:50%;background:radial-gradient(ellipse at 34% 28%,#ffdab5 5%,#e24c30 19%,#a21d0a 53%,#430f0b 88%);box-shadow:0 0 0 3px #96938a,0 1px 2px 4px #e6e6de}
  </style><main><header>${logo} ESP32 CYD　 /　 2.8″</header><h1>SPE-I</h1><h2>基金会联络器</h2><p>像素待机　·　离线阅读　·　网页刷写</p></main>
  <article><section><canvas width=160 height=120></canvas></section><aside>SPE-I<i></i><b></b></aside></article>
- <footer>spe-i-cyd.pages.dev</footer>`);
+ <footer>github.com/Zhuym07/spe-i-cyd</footer>`);
  await page.evaluate(bits=>{
   const c=document.querySelector('canvas').getContext('2d');
   const g=c.createRadialGradient(78,50,35,80,60,110);
