@@ -66,7 +66,7 @@ python -m http.server 8080 --directory site
 
 ## Cloudflare Pages
 
-本项目用 Direct Upload。完成以上构建后，执行 `wrangler pages deploy site --project-name spe-i-cyd --branch main`。仓库同时提供自愿启用的 GitHub Actions 工作流，配置仓库 Secrets 中的 CLOUDFLARE_ACCOUNT_ID 和 CLOUDFLARE_API_TOKEN 后可在 Actions 手动部署。令牌只需对应账户的 Pages 编辑权限，勿写入仓库。自建站点需替换域名、仓库链接和项目名。
+Cloudflare Pages 直接连接 GitHub 仓库，生产分支为 `main`。以仓库根目录为构建目录，执行 `bash tools/pages.sh`，输出目录为 `site`。使用 Node.js 22 和 Python 3.11，保留 Pages 的 npm 自动安装。脚本编译 ESP32 固件，生成合并镜像、校验清单和网页刷写器。自建站点需替换域名和仓库链接。
 
 ## 授权
 
