@@ -16,16 +16,16 @@
 <meta name="twitter:image" content="https://spf-i.ckar.fly/img/spf-i-og.png">
 <meta name="twitter:image:alt" content="SPF-I 基金会联络器与撑伞的维尔汀像素画">
 <link rel="stylesheet" href="/style.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SPF-I 基金会联络器","alternateName":"SPF-I CYD Communicator","url":"https://spf-i.ckar.fly/","applicationCategory":"UtilitiesApplication","operatingSystem":"ESP32","softwareVersion":"15.0.0","processorRequirements":"ESP32-2432S028R, classic ESP32, 4 MB flash","description":"ESP32 CYD 触屏像素动画、TF 卡 TXT 阅读和网页刷写。","downloadUrl":"https://spf-i.ckar.fly/firmware/spf-i-v15.bin","sameAs":"https://github.com/Zhuym07/spf-i-cyd","license":"https://github.com/Zhuym07/spf-i-cyd/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"},"author":{"@type":"Person","name":"Zhuym07","url":"https://github.com/Zhuym07"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SPF-I 基金会联络器","alternateName":"SPF-I CYD Communicator","url":"https://spf-i.ckar.fly/","applicationCategory":"UtilitiesApplication","operatingSystem":"ESP32","softwareVersion":"16.0.0","processorRequirements":"ESP32-2432S028R, classic ESP32, 4 MB flash","description":"ESP32 CYD 触屏像素动画、TF 卡 TXT 阅读和网页刷写。","downloadUrl":"https://spf-i.ckar.fly/firmware/spf-i-v16.bin","sameAs":"https://github.com/Zhuym07/spf-i-cyd","license":"https://github.com/Zhuym07/spf-i-cyd/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"},"author":{"@type":"Person","name":"Zhuym07","url":"https://github.com/Zhuym07"}}</script>
 </head><body>
 <header><div class="wrap bar"><a class="brand" href="/"><img width="32" height="32" src="/mark.svg" alt=""> SPF-I</a><nav><a href="#install">刷写</a><a href="#guide">操作指南</a><a href="#faq">常见问题</a><a href="https://github.com/Zhuym07/spf-i-cyd">GitHub ↗</a></nav></div></header>
 <main class="wrap">
 <section class="hero">
-<div><div class="kicker"><b></b> FIELD TERMINAL　/　V15.0.0</div>
+<div><div class="kicker"><b></b> FIELD TERMINAL　/　V16.0.0</div>
 <h1>基金会联络器</h1>
 <p class="lead">让维尔汀住进一块 2.8 英寸的小屏幕。<br>上电看一场暴雨，等车时翻几页书。</p>
 <p class="sub">SPF-I 型便携联络装置 · 《重返未来：1999》非官方同人项目</p>
-<div class="row"><a class="cta" href="#install">网页刷写　↓</a><a class="quiet" href="/firmware/spf-i-v15.bin" download>下载固件 .bin</a></div>
+<div class="row"><a class="cta" href="#install">网页刷写　↓</a><a class="quiet" href="/firmware/spf-i-v16.bin" download>下载固件 .bin</a></div>
 </div>
 <div class="showcase">
 <div class="device"><div class="rim"><img id="preview" width="320" height="240" src="/img/Idle.gif" alt="维尔汀互动待机像素动画预览"></div>
@@ -37,7 +37,7 @@
 <ol><li>先备份原固件，关闭串口监视器。</li><li>用 USB 数据线连接，在桌面 Chrome 或 Edge 打开本页。</li><li>选择写入方式，点击连接，选中联络器的串口。检测通过后再确认写入。</li></ol>
 <p>网页使用本地串口，固件校验和写入在浏览器内完成。网页不会读取 TF 卡文件或上传设备数据。</p>
 <a href="/firmware/SHA256SUMS">SHA-256 校验值</a>　<a href="https://github.com/Zhuym07/spf-i-cyd#install">命令行安装 ↗</a></div>
-<div class="console"><div class="bar"><strong>固件 V15.0.0</strong><code>ESP32 / 4 MB</code></div>
+<div class="console"><div class="bar"><strong>固件 V16.0.0</strong><code>ESP32 / 4 MB</code></div>
 <label><input type="radio" name="mode" value="upgrade" checked>升级现有 SPF-I</label>
 <label><input type="radio" name="mode" value="full">首次安装或重置</label>
 <p id="warning">检查分区表后只更新应用。保留校准与 PIN。V10 用户请先升级并逐本打开旧书，将进度迁移到原卡。</p>
@@ -45,11 +45,11 @@
 <progress max="100" value="0" hidden></progress><output id="status" aria-live="polite">正在检查浏览器支持…</output>
 <noscript>网页刷写需要 JavaScript，也可下载固件后离线写入。</noscript></div></div></section>
 <section id="guide"><div class="label">02　/　FIELD NOTES</div><h2>随身操作指南</h2>
-<div class="notes"><article><h3>动画与待机</h3><p>左右滑动切换「联络器来电」和「暴雨将至」。双击空白处重播。待机时点礼帽、点人物或连点三次，会看到不同反应。</p></article>
+<div class="notes"><article><h3>动画与待机</h3><p>左右滑动切换「联络器来电」和「暴雨将至」。双击空白处重播。在「动画档案」打开「持续模式」可循环播放，播放时长按约 0.85 秒回到动画档案。待机时点礼帽、点人物或连点三次，会看到不同反应。</p></article>
 <article><h3>收件箱与续读</h3><p>关机后插入 FAT32 卡，将 UTF-8 TXT 放在根目录或 <code>/Books</code>。上滑进入主菜单，选择收件箱。点两侧翻页，点中间加书签、换字号或跳页。轻点右下角逐级返回，也可长按。</p></article>
 <article><h3>触摸与声音</h3><p>首次开机点四角和中心的十字。待机按住三秒或运行时短按 BOOT 重新校准。听提示音需外接匹配的无源喇叭。</p></article></div></section>
 <section id="faq"><div class="label">03　/　FAQ</div><h2>常见问题</h2>
-<details open><summary>重刷后还能接着读吗？</summary><p>V15 新卡把页码、书签、字号和最近阅读写入 TF 卡的 <code>/SPF-I</code> 目录。已有 <code>/SPE-I</code> 的卡沿用旧目录，无需改名。备份时连同 TXT 一起复制，保持文件名和路径不变。V10 的旧进度需先通过升级模式迁移。若出现「卡写入失败」，请检查剩余空间和写保护。</p></details>
+<details open><summary>重刷后还能接着读吗？</summary><p>V16 新卡把页码、书签、字号和最近阅读写入 TF 卡的 <code>/SPF-I</code> 目录。已有 <code>/SPE-I</code> 的卡沿用旧目录，无需改名。备份时连同 TXT 一起复制，保持文件名和路径不变。V10 的旧进度需先通过升级模式迁移。若出现「卡写入失败」，请检查剩余空间和写保护。</p></details>
 <details><summary>访问码会加密文件吗？</summary><p>不会。可选四位 PIN 只限制本机入口。书和阅读记录都保存在卡上。首次安装会覆盖设备原程序、PIN、校准及旧版板上进度。</p></details>
 <details><summary>找不到串口，或者无法连接？</summary><p>检查数据线与 USB 串口驱动，关闭其他串口工具。连接时可按住 BOOT，轻按 EN 后释放 BOOT。芯片或容量不匹配时请停止。不要对刷写保护、加密或安全启动设备使用本工具。</p></details>
 <details><summary>怎样调背光和绿调？</summary><p>进入设置 → 背光与绿调，点选两排数字即可预览并保存。背光从 20% 到 100%，绿调从原色到深绿。左下角恢复默认。侧看偏白时可先试背光 3、绿调 4。</p></details>

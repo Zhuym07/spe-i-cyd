@@ -54,6 +54,7 @@ enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP,LCD_MENU}
 Screen screen=HOME;
 bool muted=false;
 bool preferred=true;
+bool continuous=false, idleEvent=false;
 uint32_t uiTime=0,nextDraw=0,flashUntil=0;
 constexpr uint8_t duties[]={51,102,153,204,255};
 uint8_t brightness=4,greenLevel=0;
@@ -157,6 +158,7 @@ void drawUI(){
  if(screen==INBOX){Shelf::draw();backKey();return;}
  int page=screen==MENU?0:screen==ARCHIVE?1:screen==SCAN?2:screen==IDCARD?3:screen==OPTIONS?4+muted:6;
  if(screen==LCD_MENU)page=11;
+ if(screen==ARCHIVE && continuous)page=12;
  const auto bits=pages+page*9600;
  for(int i=0;i<76800;i++)pixels[i]=(bits[i/8]>>(7-i%8))&1;
  uint32_t t=millis()-uiTime;
@@ -208,6 +210,11 @@ void click(Point p){
   enter(items[row]);
  }else if(screen==ARCHIVE){
   if(row<2)playFilm(!row);else if(row==2)idleStart();
+  else if(row==3){
+   continuous=!continuous;
+   settings.putBool("repeatFilm",continuous);
+   nextDraw=0;
+  }
  }
  else if(screen==OPTIONS){
   if(row==0){muted=!muted;settings.putBool("mute",muted);cue(4096);}
@@ -410,7 +417,7 @@ void audioInit(){
  xTaskCreatePinnedToCore(play,"tones",3072,nullptr,3,&player,0);
 }
 void restart(){
- screen=HOME;last=-1;epoch=millis();cue((classic?3:16)*16000);
+ idleEvent=false;screen=HOME;last=-1;epoch=millis();cue((classic?3:16)*16000);
  Serial.printf("replay classic=%d\n",classic);
 }
 void gestures(){
@@ -434,7 +441,9 @@ void gestures(){
  }
  if(held&&raw&&!consumed&&screen!=CAL&&now-pressed>=850){
   consumed=true;pending=false;
-  if(!calibrated)startCal();
+  if(screen==HOME && calibrated){
+   classic=preferred;fromHome=false;enter(ARCHIVE);
+  }else if(!calibrated)startCal();
   else goBack();
  }
  if(held&&raw&&fromHome&&consumed&&now-pressed>=3000&&screen==MENU){
@@ -469,7 +478,7 @@ void gestures(){
  if(now-released>460&&!held)pending=false;
 }
 void setup(){
- Serial.begin(115200);delay(200);Serial.println("SPF-I v15");
+ Serial.begin(115200);delay(200);Serial.println("SPF-I v16");
  for(int p:{4,16,17,33,5}){pinMode(p,OUTPUT);digitalWrite(p,HIGH);}
  pinMode(0,INPUT_PULLUP);pinMode(36,INPUT);
  pinMode(BL,OUTPUT);digitalWrite(BL,LOW);
@@ -479,6 +488,7 @@ void setup(){
  if(preset>=PANEL_COUNT)preset=AUTO_LCD;
  classic=preferred=settings.getBool("classic",true);
  surprises=settings.getBool("events",true);
+ continuous=settings.getBool("repeatFilm",false);
  muted=settings.getBool("mute",false);
  uint8_t look=settings.getUChar("lcdLook",4);
  if(look<25){brightness=look%5;greenLevel=look/5;}
@@ -517,7 +527,10 @@ void loop(){
  if(screen==INBOX)Shelf::tick();
  if(screen==CAL&&millis()-uiTime>120000)restart();
  uint32_t t=millis()-epoch;
- if(screen==HOME&&t>=(classic?8800u:20500u)){classic=preferred;idleStart();}
+ if(screen==HOME&&t>=(classic?8800u:20500u)){
+  if(continuous && !idleEvent){restart();t=0;}
+  else {classic=preferred;idleStart();}
+ }
  if(screen==IDLE)events();
  if(screen!=HOME){
   digitalWrite(RED,HIGH);

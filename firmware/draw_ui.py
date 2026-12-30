@@ -32,9 +32,20 @@ def item(j,title,icon):
   for a,b in [(3,6),(10,16),(17,10)]:l((0,a),(24,a));r(b,a-2,4,4)
 page('基金会联络器','SPF-I  /  01','点选功能')
 for j,title in enumerate(['动画档案','收件箱','神秘术监测','身份凭证','设置']):item(j,title,j)
-page('动画档案','PLAY  /  02','点选播放')
+page('动画档案','PLAY  /  02','播放时长按退出')
 for j,title in enumerate(['联络器来电','暴雨将至','维尔汀待机']):item(j,title,0)
-txt(22,162,'播放后回到待机',16)
+def repeat_row(enabled):
+ box(12,139,296,64,0)
+ box(23,149,23,13);box(25,151,19,9,0)
+ box(22,147,8,5,0);box(39,159,8,5,0)
+ for i in range(5):
+  box(36+i,145+i,1,9-2*i);box(32-i,157+i,1,9-2*i)
+ txt(62,144,'持续模式',20)
+ txt(221,146,'开' if enabled else '关',16)
+ box(250,146,44,17);box(252,148,40,13,0);box(274 if enabled else 254,150,16,9)
+ box(12,169,296,1)
+ txt(22,179,'循环播放所选动画' if enabled else '播放结束后回到待机',16)
+repeat_row(False)
 page('神秘术监测','ARC   /  03','轻点重置基线')
 txt(18,49,'环境光响应',16);txt(198,49,'波动强度',16)
 for x in range(18,306,12):
@@ -65,8 +76,9 @@ for y,label in [(48,'背光亮度'),(107,'绿调强度')]:
 txt(17,171,'预览',16)
 box(59,167,244,26)
 box(61,169,240,22,0)
+im=pages[1].copy();d=ImageDraw.Draw(im);d.fontmode='1';repeat_row(True);pages.append(im)
 raw=b''.join(p.tobytes() for p in pages)
-assert len(raw)==12*9600
+assert len(raw)==13*9600
 (root/'src/pages.h').write_text('static const uint8_t pages[] = {\n'+'\n'.join(','.join(map(str,raw[i:i+40]))+',' for i in range(0,len(raw),40))+'\n};\n')
 sheet=Image.new('RGB',(980,495),'#152319')
 for i,j in enumerate([0,1,3,4,6,2]):

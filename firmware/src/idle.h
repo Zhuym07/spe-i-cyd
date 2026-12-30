@@ -90,6 +90,6 @@ void events(){
  nextEvent=now+35000+esp_random()%32000;
  int n=esp_random()%100;
  if(n<3){
-  classic=false;restart();
+  classic=false;restart();idleEvent=true;
  }else glitch=now+370;
 }
