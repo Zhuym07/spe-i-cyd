@@ -469,7 +469,7 @@ void gestures(){
  if(now-released>460&&!held)pending=false;
 }
 void setup(){
- Serial.begin(115200);delay(200);Serial.println("SPE-I v14");
+ Serial.begin(115200);delay(200);Serial.println("SPF-I v15");
  for(int p:{4,16,17,33,5}){pinMode(p,OUTPUT);digitalWrite(p,HIGH);}
  pinMode(0,INPUT_PULLUP);pinMode(36,INPUT);
  pinMode(BL,OUTPUT);digitalWrite(BL,LOW);

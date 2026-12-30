@@ -30,7 +30,7 @@ def item(j,title,icon):
  if icon==3:r(0,1,24,18);r(4,5,4,4);l((4,15),(6,11),(9,15));l((13,7),(20,7));l((13,12),(20,12))
  if icon==4:
   for a,b in [(3,6),(10,16),(17,10)]:l((0,a),(24,a));r(b,a-2,4,4)
-page('基金会联络器','SPE-I  /  01','点选功能')
+page('基金会联络器','SPF-I  /  01','点选功能')
 for j,title in enumerate(['动画档案','收件箱','神秘术监测','身份凭证','设置']):item(j,title,j)
 page('动画档案','PLAY  /  02','点选播放')
 for j,title in enumerate(['联络器来电','暴雨将至','维尔汀待机']):item(j,title,0)

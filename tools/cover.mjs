@@ -23,9 +23,9 @@ try{
  aside{height:66px;display:flex;align-items:center;gap:16px;padding:0 8px;color:#494c45;font:bold 24px Georgia;letter-spacing:2px;text-shadow:0 1px white}
  i{flex:1;height:15px;background:repeating-linear-gradient(90deg,#3e403b 0 4px,#f6f7ed 4px 5px,transparent 5px 10px);border-radius:3px}
  b{height:18px;width:18px;border-radius:50%;background:radial-gradient(ellipse at 34% 28%,#ffdab5 5%,#e24c30 19%,#a21d0a 53%,#430f0b 88%);box-shadow:0 0 0 3px #96938a,0 1px 2px 4px #e6e6de}
- </style><main><header>${logo} ESP32 CYD　 /　 2.8″</header><h1>SPE-I</h1><h2>基金会联络器</h2><p>像素待机　·　离线阅读　·　网页刷写</p></main>
- <article><section><canvas width=160 height=120></canvas></section><aside>SPE-I<i></i><b></b></aside></article>
- <footer>github.com/Zhuym07/spe-i-cyd</footer>`);
+ </style><main><header>${logo} ESP32 CYD　 /　 2.8″</header><h1>SPF-I</h1><h2>基金会联络器</h2><p>像素待机　·　离线阅读　·　网页刷写</p></main>
+ <article><section><canvas width=160 height=120></canvas></section><aside>SPF-I<i></i><b></b></aside></article>
+ <footer>github.com/Zhuym07/spf-i-cyd</footer>`);
  await page.evaluate(bits=>{
   const c=document.querySelector('canvas').getContext('2d');
   const g=c.createRadialGradient(78,50,35,80,60,110);
@@ -51,7 +51,7 @@ try{
    const x=i%64,y=i>>6;r(29+Math.floor(1.6*x),14+Math.floor(y*1.6),Math.floor(1.6*(x+1))-Math.floor(1.6*x),Math.floor(1.6*(y+1))-Math.floor(1.6*y));
   }
  },bytes.slice(16*512,17*512));
- await page.screenshot({path:'site/img/spe-i-og.png',scale:'css'});
+ await page.screenshot({path:'site/img/spf-i-og.png',scale:'css'});
  await page.setViewportSize({width:1200,height:600});
  await page.addStyleTag({content:'article{transform:translateY(-15px) rotate(-8deg) scale(.94)}'});
  await page.screenshot({path:'site/img/github-cover.png',scale:'css'});

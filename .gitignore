@@ -13,7 +13,7 @@ site/firmware/
 site/app.js
 site/licenses/
 site/img/card.png
-firmware/SPE-I_CYD.bin
+firmware/SPF-I_CYD.bin
 firmware/*.gif
 firmware/*.png
 hardware/

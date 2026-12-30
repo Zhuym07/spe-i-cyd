@@ -1,4 +1,4 @@
-"""SPE-I / Signal in rain. Original 20.5-second electronic cue, 48 kHz stereo.
+"""SPF-I / Signal in rain. Original 20.5-second electronic cue, 48 kHz stereo.
 Run with Python 3, NumPy and SciPy. Output is created next to this script.
 """
 import numpy as np, wave

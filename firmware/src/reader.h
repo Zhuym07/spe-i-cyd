@@ -64,7 +64,9 @@ uint32_t checksum(const Record &r){
  for(size_t j=0;j<sizeof(r)-4;j++)h=(h^bytes[j])*16777619u;
  return h;
 }
-String slot(String key,int n){return "/SPE-I/"+key+String(n)+".dat";}
+// Keep both alternating records together on cards used before V15.
+const char* recordDir="/SPF-I";
+String slot(String key,int n){return String(recordDir)+"/"+key+String(n)+".dat";}
 bool readRecord(String key,int n,Record& out){
  String path=slot(key,n);
  if(!SD.exists(path))return false;
@@ -79,7 +81,7 @@ bool loadRecord(String key,Record& out){
 }
 uint32_t revision=0;
 bool storeRecord(String key,Record record,uint32_t& rev){
- if(!SD.exists("/SPE-I")&&!SD.mkdir("/SPE-I"))return false;
+ if(!SD.exists(recordDir)&&!SD.mkdir(recordDir))return false;
  record.serial=rev+1;record.check=checksum(record);
  int n=record.serial&1;
  File f=SD.open(slot(key,n),FILE_WRITE);
@@ -116,6 +118,7 @@ void mount(){
  close();listAt=0;
  mounted=SD.begin(5,SPI,8000000,"/sd",4,false);
  if(!mounted){change(EMPTY,"未检测到存储卡");return;}
+ recordDir=SD.exists("/SPE-I")?"/SPE-I":"/SPF-I";
  listDir("/");
  if(SD.exists("/Books"))listDir("/Books");
  if(!count){change(EMPTY,"未找到 TXT 文件");return;}

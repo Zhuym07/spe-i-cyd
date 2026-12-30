@@ -11,7 +11,7 @@ let loader,transport,ready=false,busy=false,timer,bytes,manifest;
 const upgrade=()=>radios[0].checked;
 const say=t=>status.textContent=t;
 for(const r of radios)r.onchange=()=>{
- $('#warning').textContent=upgrade()?'仅适用于已安装 SPE-I 的设备。分区匹配后只更新应用。':'将覆盖原固件、触摸校准、PIN 和板上阅读进度，请先备份。TF 卡文件不受影响。';
+ $('#warning').textContent=upgrade()?'仅适用于已安装 SPF-I 的设备。分区匹配后只更新应用。':'将覆盖原固件、触摸校准、PIN 和板上阅读进度，请先备份。TF 卡文件不受影响。';
  say('等待连接。');
 };
 function lock(v){busy=v;btn.disabled=v;cancel.disabled=v;for(const r of radios)r.disabled=v||ready}
@@ -47,9 +47,9 @@ async function download(name,format){
  }
 }
 async function load(){
- manifest=await download('v14.json','json');
- if(manifest?.version!=='14.0.0')throw new FirmwareError('固件清单版本不符，请刷新本页。');
- bytes=new Uint8Array(await download('spe-i-v14.bin','arrayBuffer'));
+ manifest=await download('v15.json','json');
+ if(manifest?.version!=='15.0.0')throw new FirmwareError('固件清单版本不符，请刷新本页。');
+ bytes=new Uint8Array(await download('spf-i-v15.bin','arrayBuffer'));
  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
  if(sha!==manifest.sha256||bytes.length!==manifest.size||bytes[65536]!==233)throw new FirmwareError('固件校验失败，已停止。请刷新本页后重试。');
 }

@@ -1,4 +1,4 @@
-"""SPE-I pocket sprites. 64x64, one bit per pixel."""
+"""SPF-I pocket sprites. 64x64, one bit per pixel."""
 from PIL import Image,ImageDraw
 from pathlib import Path
 import runpy

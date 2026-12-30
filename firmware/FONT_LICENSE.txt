@@ -1,4 +1,4 @@
-SPE-I bitmap subset based on Noto Sans SC
+SPF-I bitmap subset based on Noto Sans SC
 © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
 
 
