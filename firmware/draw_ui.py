@@ -32,7 +32,7 @@ def item(j,title,icon):
   for a,b in [(3,6),(10,16),(17,10)]:l((0,a),(24,a));r(b,a-2,4,4)
 page('基金会联络器','SPF-I  /  01','点选功能')
 for j,title in enumerate(['动画档案','收件箱','神秘术监测','身份凭证','设置']):item(j,title,j)
-page('动画档案','PLAY  /  02','播放时长按退出')
+page('动画档案','PLAY  /  02','单击拍照模式 长按退出')
 for j,title in enumerate(['联络器来电','暴雨将至','维尔汀待机']):item(j,title,0)
 def repeat_row(enabled):
  box(12,139,296,64,0)
@@ -60,7 +60,7 @@ for sound in [True,False]:
  page('设置','SET   /  05','返回待机')
  for j,title in enumerate(['提示音       '+('开' if sound else '关'),'随机事件','触摸校准','操作说明','背光与绿调']):item(j,title,[4,2,3,1,4][j])
 page('操作说明','HELP  /  06','右下角返回上级')
-for j,t in enumerate(['点礼帽或人物   互动','双击空白处     重播','左右滑动       切换动画','向上滑动       主菜单','待机按住三秒   校准']):txt(18,49+j*31,t,16)
+for j,t in enumerate(['点礼帽或人物   互动','单击拍照模式   双击重播','左右滑动       切换动画','向上滑动       主菜单','待机按住三秒   校准']):txt(18,49+j*31,t,16)
 for note in ['依次轻按十字中心','请再按中央十字','位置偏差较大，请重试','保存失败，请重试']:
  im=Image.new('1',(320,240));pages.append(im);d=ImageDraw.Draw(im);d.fontmode='1'
  box(85,52,150,24);txt(128,56,'触摸校准',16,0)

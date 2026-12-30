@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <atomic>
 #include <SPI.h>
 #include <Preferences.h>
 #include <driver/i2s.h>
@@ -47,8 +48,22 @@ Preferences settings;
 constexpr int CS=15,DC=2,BL=21,RED=4;
 uint8_t pixels[76800], *shade,beam[601];
 uint16_t strip[320*8], ramp[280], colors[8];
-uint32_t epoch;
 int last=-1,mode;
+uint32_t epoch,pausedAt;
+std::atomic<bool> photoMode{false};
+bool pendingTap=false;
+void togglePhoto(uint32_t now){
+ if(photoMode){
+  epoch+=now-pausedAt;
+  last=-1; // Rebuild the original delta stream after leaving the photo loop.
+  photoMode=false;
+ }else{
+  pausedAt=now;
+  photoMode=true;
+  digitalWrite(RED,HIGH);
+ }
+}
+
 TaskHandle_t player=nullptr;
 enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP,LCD_MENU};
 Screen screen=HOME;
@@ -75,6 +90,7 @@ void cue(int length){
  if(player)xTaskNotify(player,muted?128:length,eSetValueWithOverwrite);
 }
 void enter(Screen s){
+ pendingTap=false;photoMode=false;
  screen=s;uiTime=millis();nextDraw=0;
  cue(128);
  Serial.printf("screen=%d\n",s);
@@ -396,12 +412,20 @@ void play(void*){
  uint16_t buf[256];
  while(true){
   int limit=ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
-  for(int i=0;i<limit;i+=128){
+  for(int i=0;i<limit;){
    int incoming=ulTaskNotifyTake(pdTRUE,0);
    if(incoming){i=0;limit=incoming;}
+   // Keep the DAC centred without consuming samples while the frame is frozen.
+   if(photoMode || limit==128){
+    for(auto &sample:buf)sample=0x8000;
+    size_t n;i2s_write(I2S_NUM_0,buf,sizeof buf,&n,portMAX_DELAY);
+    if(limit==128)break;
+    continue;
+   }
    int base=limit==4096?6400:0;
    for(int j=0;j<128;j++)buf[2*j]=buf[2*j+1]=(128+sound[base+i+j])<<8;
    size_t n;i2s_write(I2S_NUM_0,buf,sizeof buf,&n,portMAX_DELAY);
+   i+=128;
   }
  }
 }
@@ -417,6 +441,7 @@ void audioInit(){
  xTaskCreatePinnedToCore(play,"tones",3072,nullptr,3,&player,0);
 }
 void restart(){
+ pendingTap=false;photoMode=false;
  idleEvent=false;screen=HOME;last=-1;epoch=millis();cue((classic?3:16)*16000);
  Serial.printf("replay classic=%d\n",classic);
 }
@@ -425,7 +450,7 @@ void gestures(){
  static uint32_t sampled=0,changed=0,released=0,pressed=0;
  static Point first,tail,prev,buffer[7];
  static int count=0;
- static bool pending=false;
+
  uint32_t now=millis();
  if(now-sampled<10)return;
  sampled=now;
@@ -440,7 +465,7 @@ void gestures(){
   prev=cur;
  }
  if(held&&raw&&!consumed&&screen!=CAL&&now-pressed>=850){
-  consumed=true;pending=false;
+  consumed=true;pendingTap=false;
   if(screen==HOME && calibrated){
    classic=preferred;fromHome=false;enter(ARCHIVE);
   }else if(!calibrated)startCal();
@@ -455,7 +480,7 @@ void gestures(){
   if(consumed||count<2)return;
   int n=count/2;
   Point p=count<3?first:Point{median3(buffer[n-1].x,buffer[n].x,buffer[n+1].x),median3(buffer[n-1].y,buffer[n].y,buffer[n+1].y)};
-  if(screen==CAL){pending=false;recordPoint(p);return;}
+  if(screen==CAL){pendingTap=false;recordPoint(p);return;}
   if(!calibrated){startCal();return;}
   Point a=activeMap.map(first),b=activeMap.map(tail);
   int dx=b.x-a.x,dy=b.y-a.y;
@@ -463,22 +488,25 @@ void gestures(){
   if(screen==INBOX&&Shelf::state==Shelf::READ&&abs(dx)>55&&abs(dx)>abs(dy)){
    Shelf::usedAt=now;Shelf::turn(dx<0);return;
   }
-  if(home&&abs(dx)>55&&abs(dx)>abs(dy)){pending=false;playFilm(!classic);return;}
-  if(home&&dy<-43){pending=false;enter(MENU);return;}
+  if(home&&abs(dx)>55&&abs(dx)>abs(dy)){pendingTap=false;playFilm(!classic);return;}
+  if(home&&dy<-43){pendingTap=false;enter(MENU);return;}
   tap=activeMap.map(p);
-  if(screen==HOME&&inBackKey(tap)){pending=false;goBack();return;}
+  if(screen==HOME&&inBackKey(tap)){pendingTap=false;goBack();return;}
   if(home&&screen==IDLE&&((abs(tap.x-actorX)<81&&tap.y>=actorY+34&&tap.y<actorY+178)||tap.y>205)){
-   pending=false;click(tap);return;
+   pendingTap=false;click(tap);return;
   }
   if(home){
-   if(pending&&now-released<430){pending=false;restart();}
-   else{pending=true;released=now;}
-  }else{pending=false;click(tap);}
+   if(pendingTap&&now-released<430){pendingTap=false;restart();}
+   else{
+    pendingTap=true;released=now;
+    if(screen==HOME)togglePhoto(now);
+   }
+  }else{pendingTap=false;click(tap);}
  }
- if(now-released>460&&!held)pending=false;
+ if(now-released>460&&!held)pendingTap=false;
 }
 void setup(){
- Serial.begin(115200);delay(200);Serial.println("SPF-I v16");
+ Serial.begin(115200);delay(200);Serial.println("SPF-I v17");
  for(int p:{4,16,17,33,5}){pinMode(p,OUTPUT);digitalWrite(p,HIGH);}
  pinMode(0,INPUT_PULLUP);pinMode(36,INPUT);
  pinMode(BL,OUTPUT);digitalWrite(BL,LOW);
@@ -526,6 +554,25 @@ void loop(){
  }
  if(screen==INBOX)Shelf::tick();
  if(screen==CAL&&millis()-uiTime>120000)restart();
+ if(screen==HOME && photoMode){
+  uint32_t elapsed=millis()-pausedAt;
+  uint32_t at=pausedAt-epoch;
+  int f;
+  if(classic){
+   // Skip blank alarm flashes. After the alert, keep the portrait moving.
+   f=at<2400 ? 5+(elapsed/100)%5 : 24+((at-2400+elapsed)%3200)/100;
+  }else if(at<12000){
+   // Two full pulse cycles, after the inverted startup flashes.
+   f=75+((at+elapsed)%2500)*30/1000;
+  }else{
+   // Frame 480 is a keyframe with the complete message, rain and cursor.
+   f=480+((at>=16000?at-16000:0)+elapsed)%4500*30/1000;
+  }
+  if(!classic && f<last)last=-1;
+  if(!classic && f>=480 && last<480)last=479;
+  if(f!=last){render(f);backlight(true);}
+  delay(1);return;
+ }
  uint32_t t=millis()-epoch;
  if(screen==HOME&&t>=(classic?8800u:20500u)){
   if(continuous && !idleEvent){restart();t=0;}
@@ -544,6 +591,7 @@ void loop(){
  t=millis()-epoch;
  int f=classic?(t<2400?t/100:24+((t-2400)%3200)/100):
     (t<16000?t*30/1000:480+((t-16000)%4500)*30/1000);
+ if(!classic && f>=480 && last<480)last=479;
  if(f<last)last=479;
  if(f!=last){render(f);backlight(true);}
  delay(1);
