@@ -19,3 +19,8 @@ Copyright © 2026 Zhuym07 / CkarFly · [SPF-I 原项目](https://github.com/Zhuy
 - reader.bin 由 Noto Sans SC 制作，遵循 SIL Open Font License 1.1。见 firmware/FONT_LICENSE.txt。未包含 Windows 字体文件。
 - Web installer uses @espressif/esptool-js (Apache-2.0), esp-flasher-stub (Apache-2.0 or MIT), pako and atob-lite. Production license copies are emitted by tools/licenses.mjs.
 - ESP32 firmware builds against Arduino-ESP32 and ESP-IDF via PlatformIO. These components retain their own licenses. See https://github.com/espressif/arduino-esp32 and https://github.com/espressif/esp-idf .
+
+## V18 打印终端
+
+固件内嵌票面图案与像素素材。原作标志、名称及其他第三方元素的权利归各自权利人所有，不因程序代码许可而转授。喵喵机与帮帮机名称仅用于说明设备兼容性。
+协议与机型差异参考 [paperang-p2-lib](https://github.com/mdj2812/paperang-p2-lib)、[paperang-cli](https://github.com/wyrtensi/paperang-cli) 和 [paperang-d1](https://github.com/QSMX816/paperang-d1)。

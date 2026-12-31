@@ -66,7 +66,7 @@ void togglePhoto(uint32_t now){
 }
 
 TaskHandle_t player=nullptr;
-enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP,LCD_MENU,BT_MENU,ABOUT};
+enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP,LCD_MENU,BT_MENU,ABOUT,PRINT_D1,FIELD_TOOLS};
 Screen screen=HOME;
 bool muted=false;
 bool preferred=true;
@@ -120,7 +120,9 @@ void rect(int x,int y,int w,int h,int c=1){
 void restart();
 #include "idle.h"
 #include "reader.h"
+namespace D1 {bool exclusive();}
 #include "speaker.h"
+#include "d1.h"
 #include "about.h"
 #include "scene.h"
 const Point targets[]={{28,28},{292,28},{292,212},{28,212},{160,120}};
@@ -188,17 +190,21 @@ void backKey(){
 }
 bool inBackKey(Point p){return p.x>=220 && p.y>=205;}
 void goBack(){
+ if(screen==SCAN){enter(FIELD_TOOLS);return;}
+ if(screen==PRINT_D1){D1::back();return;}
  if(screen==INBOX)Shelf::back();
  else if(screen==MENU)idleStart();
  else if(screen==ABOUT||screen==BT_MENU||screen==LCD_MENU||screen==HELP)enter(OPTIONS);
  else enter(MENU);
 }
 void drawUI(){
+ if(screen==FIELD_TOOLS){D1::sheet(0);backKey();return;}
+ if(screen==PRINT_D1){D1::draw();if(!D1::busy()&&D1::mode!=D1::SizePanel)backKey();return;}
  if(screen==ABOUT){About::draw();backKey();return;}
- if(screen==BT_MENU){Speaker::draw();backKey();return;}
+ if(screen==BT_MENU){if(D1::exclusive()){memset(pixels,0,sizeof pixels);Shelf::title("蓝牙音箱","A2DP");Shelf::text(12,72,"打印蓝牙正在使用");Shelf::btn(12,121,296,48,"重启后可切换到音箱");}else Speaker::draw();backKey();return;}
  if(screen==CAL){drawCalibration();return;}
  if(screen==IDLE){idleScene();return;}
- if(screen==INBOX){Shelf::draw();backKey();return;}
+ if(screen==INBOX){Shelf::draw();if(Shelf::state==Shelf::READ){rect(155,205,75,34,0);Shelf::btn(158,207,64,31,"打印");}backKey();return;}
  int page=screen==MENU?0:screen==ARCHIVE?1:screen==SCAN?2:screen==IDCARD?3:screen==OPTIONS?4+muted:6;
  if(screen==LCD_MENU)page=11;
  if(screen==ARCHIVE && continuous)page=12;
@@ -209,6 +215,7 @@ void drawUI(){
  }
  uint32_t t=millis()-uiTime;
  if(screen==SCAN)monitor();
+
  backKey();
  if(screen==LCD_MENU){
   for(int row=0;row<2;row++){
@@ -235,9 +242,13 @@ void click(Point p){
   else if(abs(x-actorX)<81&&y>=actorY+34&&y<actorY+178)react(x,y);
   return;
  }
+ if(screen==PRINT_D1&&D1::mode==D1::SizePanel){D1::tap(x,y);return;}
  if(inBackKey(p)){goBack();return;}
  if(screen==HOME)return;
- if(screen==BT_MENU){Speaker::tap(x,y);return;}
+ if(screen==FIELD_TOOLS){if(y>=39&&y<204){if(x<160){baseline();enter(SCAN);}else D1::open();}return;}
+ if(screen==PRINT_D1){D1::tap(x,y);return;}
+ if(screen==INBOX&&Shelf::state==Shelf::READ&&y>=205&&x>=158&&x<222){D1::fromBook();return;}
+ if(screen==BT_MENU){if(D1::exclusive()){if(y>=121&&y<169)ESP.restart();}else Speaker::tap(x,y);return;}
  if(screen==INBOX){Shelf::click(x,y);return;}
  if(screen==LCD_MENU){
   if(y>204){if(x<128)setDisplay(4,0);}
@@ -257,9 +268,9 @@ void click(Point p){
  if(screen==SCAN){baseline();return;}
  if(y<39||row>=5)return;
  if(screen==MENU){
-  const Screen items[]={ARCHIVE,INBOX,SCAN,IDCARD,OPTIONS};
+  const Screen items[]={ARCHIVE,INBOX,FIELD_TOOLS,IDCARD,OPTIONS};
   if(row==1){Shelf::launch();return;}
-  if(row==2)baseline();
+
   enter(items[row]);
  }else if(screen==ARCHIVE){
   if(row<2)playFilm(!row);else if(row==2)idleStart();
@@ -402,14 +413,18 @@ void render(int f){
   float v=min(i,255)*power/255;
   ramp[i]=color(167*v,226*v,88*v);
  }
- int line=screen==INBOX?299:f*117/30%300;
+ int line=screen==INBOX||screen==PRINT_D1?299:f*117/30%300;
+ if(screen==PRINT_D1){
+  colors[4]=tinted(127,180,69);colors[5]=tinted(88,134,51);
+  colors[6]=tinted(49,84,35);
+ }
  lcd.beginTransaction(SPISettings(preset==AUTO_LCD?27000000:20000000,MSBFIRST,SPI_MODE0));
  digitalWrite(CS,LOW);
  window(320,240);
  for(int y=0;y<240;y+=8){
   for(int j=0;j<8;j++){
    int row=reverseRows?239-y-j:y+j;
-   int pos=row*320,b=beam[300+row-line];
+   int pos=row*320,b=screen==PRINT_D1?0:beam[300+row-line];
    for(int x=0;x<320;x++,pos++){
     int k=(pixels[pos/2]>>((pos&1)*4))&7;
     int distance=(x-155)*(x-155)+(row-81)*(row-81);
@@ -468,6 +483,33 @@ void restart(){
  idleEvent=false;screen=HOME;last=-1;epoch=millis();cue((classic?3:16)*16000);
  Serial.printf("replay classic=%d\n",classic);
 }
+// Plot only the new segment. Screen addressing is flipped on some CYDs.
+void penLine(Point p,int radius){
+ int x=D1::px<0?p.x:D1::px+8,y=D1::py<0?p.y:D1::py+26;
+ int pad=max(radius,D1::lastRadius)+1;
+ D1::stroke(p.x,p.y,radius);
+ if(D1::px<0)return;
+ int l=max(8,min(p.x,x)-pad),r=min(311,max(p.x,x)+pad);
+ int t=max(26,min(p.y,y)-pad),b=min(185,max(p.y,y)+pad);
+ int w=r-l+1,n=0;
+ lcd.beginTransaction(SPISettings(preset==AUTO_LCD?27000000:20000000,MSBFIRST,SPI_MODE0));
+ digitalWrite(CS,LOW);
+ cmd(0x2a);lcd.write16(l);lcd.write16(r);
+ cmd(0x2b);lcd.write16(reverseRows?239-b:t);lcd.write16(reverseRows?239-t:b);cmd(0x2c);
+ for(int j=0;j<=b-t;j++){
+  int row=reverseRows?b-j:t+j;
+  for(int i=l;i<=r;i++){
+   int shade=255-((((i-155)*(i-155)+(row-81)*(row-81))*135+32768)>>16);
+   if(!(row&1))shade-=(shade*18+500)/1000;
+   int inkLevel=D1::lcdInk(i-8,row-26);
+   uint16_t c=inkLevel?colors[inkLevel]:
+    (!D1::sketch&&row==157&&i>=12&&i<308&&(i-12)%6<2?colors[3]:ramp[shade]);
+   strip[n++]=__builtin_bswap16(c);
+  }
+  if(n+w>2560||row==(reverseRows?t:b)){lcd.writeBytes((uint8_t*)strip,n*2);n=0;}
+ }
+ digitalWrite(CS,HIGH);lcd.endTransaction();
+}
 void gestures(){
  static bool raw=false,held=false,consumed=false,fromHome=false;
  static uint32_t sampled=0,changed=0,released=0,pressed=0;
@@ -475,10 +517,51 @@ void gestures(){
  static int count=0;
 
  uint32_t now=millis();
- if(now-sampled<10)return;
+ bool pen=D1::signing();
+ if(now-sampled<(pen?5:10))return;
  sampled=now;
  Point cur;
- bool contact=pressure(&cur)>(held?120:280);
+ int z=pressure(&cur);
+ if(screen==PRINT_D1&&D1::mode==D1::SizePanel){
+  static bool drag=false;
+  bool down=z>(raw?65:125);
+  if(down){
+   if(cur.x<10||cur.y<10||cur.x>4085||cur.y>4085)return;
+   Point a=activeMap.map(cur);
+   if(!raw){first=a;pressed=now;drag=a.y>=96&&a.y<141;}
+   raw=true;changed=now;tail=a;
+   if(drag)D1::slide(a.x);
+  }else if(raw&&now-changed>=35){
+   raw=held=consumed=false;count=0;
+   if(!drag&&changed-pressed>=10&&abs(first.x-tail.x)<46&&abs(first.y-tail.y)<32)D1::tap(first.x,first.y);
+   drag=false;
+  }
+  return;
+ }
+ bool contact=z>(pen?(raw?65:125):(held?120:280));
+ if(pen){
+  static bool writing=false;
+  static uint32_t lastInk=0;
+  if(!raw&&!held)writing=false;
+  if(cur.x<10||cur.y<10||cur.x>4085||cur.y>4085)contact=false;
+  if(writing&&!contact&&now-lastInk<12)return;
+  if(writing&&!contact){writing=false;D1::finishStroke();held=raw=consumed=false;count=0;return;}
+  if(contact){
+   Point q=activeMap.map(cur);
+   if(!writing&&raw&&!held&&count&&now-changed>=4){
+    Point start=activeMap.map(first);
+    if(start.y>=25&&start.y<190&&abs(q.x-start.x)<52&&abs(q.y-start.y)<52){
+     writing=true;D1::px=-1;penLine(start,D1::penRadius(z,true));
+    }
+   }
+   if(writing){
+    lastInk=now;
+    int radius=D1::penRadius(z,D1::px<0);
+    if(D1::px<0||q.x!=D1::px+8||q.y!=D1::py+26||radius!=D1::lastRadius)penLine(q,radius);
+    return;
+   }
+  }
+ }
  if(contact!=raw){raw=contact;changed=now;if(raw&&!held)count=0;}
  if(raw&&cur.x>10&&cur.y>10&&cur.x<4085&&cur.y<4085){
   if(count<7)buffer[count++]=cur;
@@ -487,7 +570,7 @@ void gestures(){
   if(abs(cur.x-prev.x)<520&&abs(cur.y-prev.y)<520)tail=cur;
   prev=cur;
  }
- if(held&&raw&&!consumed&&screen!=CAL&&now-pressed>=850){
+ if(held&&raw&&!consumed&&screen!=CAL&&!D1::signing()&&now-pressed>=850){
   consumed=true;pendingTap=false;
   if(screen==HOME && calibrated){
    classic=preferred;fromHome=false;enter(ARCHIVE);
@@ -552,11 +635,11 @@ void setup(){
  Shelf::testLayout();audioInit();loadMap();if(calibrated)restart();else startCal();
 }
 void loop(){
- Speaker::tick();
+ Speaker::tick();D1::tick();
  gestures();
  static uint32_t down=0;
  bool key=!digitalRead(0);
- if(key&&!down)down=millis();
+ if(D1::busy()){down=0;key=false;}if(key&&!down)down=millis();
  if(key && down && millis()-down>=4000)digitalWrite(RED,LOW);
  if(!key&&down){
   unsigned held=millis()-down;down=0;
@@ -600,7 +683,7 @@ void loop(){
  if(screen!=HOME){
   digitalWrite(RED,HIGH);
   if(screen==INBOX&&!Shelf::dirty){delay(2);return;}
-  if(!nextDraw||int32_t(millis()-nextDraw)>=0){
+  if(!nextDraw||(!D1::signing()&&!(screen==PRINT_D1&&D1::mode==D1::SizePanel)&&int32_t(millis()-nextDraw)>=0)){
    nextDraw=millis()+(screen==IDLE||screen==SCAN?66:150);render(0);backlight(true);
   }
   delay(1);return;

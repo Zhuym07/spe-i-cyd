@@ -4,7 +4,7 @@ namespace About {
 constexpr char project[] = "https://github.com/Zhuym07/spf-i-cyd";
 constexpr char rednote[] = "@奶油水煮玉米粒";
 constexpr char maker[] = "@CkarFly";
-constexpr char version[] = "SPF-I v18-beta";
+constexpr char version[] = "SPF-I v18.0.0";
 constexpr int left=112, right=216;
 void menu(){
  rect(8,209,212,31,0);

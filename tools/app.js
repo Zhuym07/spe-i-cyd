@@ -48,9 +48,9 @@ async function download(name,format){
  }
 }
 async function load(){
- manifest=await download('v18-beta.json','json');
- if(manifest?.version!=='18.0.0-beta')throw new FirmwareError('固件清单版本不符，请刷新本页。');
- bytes=new Uint8Array(await download('spf-i-v18-beta.bin','arrayBuffer'));
+ manifest=await download('v18.json','json');
+ if(manifest?.version!=='18.0.0')throw new FirmwareError('固件清单版本不符，请刷新本页。');
+ bytes=new Uint8Array(await download('spf-i-v18.bin','arrayBuffer'));
  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
  if(sha!==manifest.sha256||bytes.length!==manifest.size||bytes[65536]!==233)throw new FirmwareError('固件校验失败，已停止。请刷新本页后重试。');
 }
