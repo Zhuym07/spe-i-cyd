@@ -1,0 +1,150 @@
+name: Sign and release SPF-I
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Verify the signing key or publish a V19 update
+        type: choice
+        options: [verify, publish]
+        default: verify
+        required: true
+      version:
+        description: 'Publish only: next version, e.g. 19.0.1'
+        type: string
+        required: false
+
+permissions: {}
+concurrency:
+  group: spf-official-signing
+  cancel-in-progress: false
+env:
+  VERSION: ${{ inputs.version }}
+  MODE: ${{ inputs.mode }}
+
+jobs:
+  build:
+    if: github.repository == 'Zhuym07/spf-i-cyd' && github.ref == 'refs/heads/main' && github.actor == 'Zhuym07'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Validate current release
+        run: |
+          node tools/sign.mjs verify
+          python firmware/test_about.py
+      - name: Build unsigned application
+        if: inputs.mode == 'publish'
+        run: |
+          python tools/prepare-release.py "$VERSION"
+          python -m pip install platformio==6.1.19
+          pio run -d firmware
+          cmp firmware/.pio/build/cyd/partitions.bin release/partitions.bin
+          cp firmware/.pio/build/cyd/firmware.bin unsigned.bin
+          sha256sum unsigned.bin >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: inputs.mode == 'publish'
+        with:
+          name: unsigned
+          path: unsigned.bin
+          retention-days: 1
+          if-no-files-found: error
+
+  sign:
+    needs: build
+    environment: firmware-signing
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.mode == 'publish'
+        with:
+          name: unsigned
+      - name: Sign in memory with the V19 environment key
+        env:
+          SIGNING_PEM: ${{ secrets.SPF_OTA_PRIVATE_KEY }}
+        run: |
+          node - <<'JS'
+          const crypto=require('node:crypto'),fs=require('node:fs')
+          const pub=crypto.createPublicKey({format:'der',type:'spki',key:Buffer.from('MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEHUextyxINt28FA1vermPRNdMHEn4FrSabu7fhRE8udrpfkPZH5sJ/pqk8TQtyndVP8z7XPX7rdLknhlAl3+qaA==','base64')})
+          const key=crypto.createPrivateKey(process.env.SIGNING_PEM)
+          delete process.env.SIGNING_PEM
+          function sign(bytes){
+            const sig=crypto.sign('sha256',bytes,{key,dsaEncoding:'ieee-p1363'})
+            if(!crypto.verify('sha256',bytes,{key:pub,dsaEncoding:'ieee-p1363'},sig))throw Error('Wrong key')
+            return sig
+          }
+          sign(crypto.randomBytes(64))
+          console.log('Signing challenge verified against the deployed V19 public key')
+          if(process.env.MODE==='verify')process.exit(0)
+          const v=process.env.VERSION
+          if(process.env.MODE!=='publish'||!/^19\.(0|[1-9]\d?)\.(0|[1-9]\d?)$/.test(v))throw Error('Invalid request')
+          const [major,minor,patch]=v.split('.').map(Number)
+          const app=fs.readFileSync('unsigned.bin')
+          if(app.length<1024||app.length>0x2a0000||app[0]!==233||!app.includes(Buffer.from('SPF-I v'+v)))throw Error('Invalid image')
+          const h=Buffer.alloc(48)
+          h.write('SPFIOTA1')
+          h.writeUInt32LE(major*10000+minor*100+patch,8)
+          h.writeUInt32LE(app.length,12)
+          crypto.createHash('sha256').update(app).digest().copy(h,16)
+          fs.writeFileSync('SPFI.UPD',Buffer.concat([h,sign(h),app]))
+          JS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: inputs.mode == 'publish'
+        with:
+          name: signed
+          path: SPFI.UPD
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    if: inputs.mode == 'publish'
+    needs: sign
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: signed
+          path: release
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify package and web installer
+        run: |
+          python3 tools/prepare-release.py "$VERSION"
+          python3 tools/release.py
+          npm ci --ignore-scripts
+          npm run build
+          npx playwright install --with-deps chromium
+          BROWSER=chromium npm test
+      - name: Publish signed update and request Pages deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then exit 1; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add firmware/src/about.h tools/sign.mjs tools/release.py tools/app.js site/index.html README.md release/SPFI.UPD
+          git commit -m "Release SPF-I v$VERSION"
+          gh auth setup-git
+          git push origin HEAD:main
+          gh release create "v$VERSION" --target "$(git rev-parse HEAD)" --title "SPF-I V$VERSION" --generate-notes site/firmware/{SPFI.UPD,spf-i-v19.bin,SHA256SUMS}
+      - name: Verify live OTA digest
+        run: |
+          for i in {1..24}; do
+            if curl --max-time 15 -fsS https://spe-i-cyd-gitcheck.pages.dev/firmware/SPFI.UPD -o "$RUNNER_TEMP/live.upd" && cmp -s release/SPFI.UPD "$RUNNER_TEMP/live.upd"; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::Release published, but Pages has not served the expected OTA package."
+          exit 1

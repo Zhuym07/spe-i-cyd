@@ -1,5 +1,16 @@
 # V19 固件维护
 
+## 在 GitHub 发版
+
+1. 把功能代码合并到 main，保留当前版本号。打开 [Sign and release SPF-I](https://github.com/Zhuym07/spf-i-cyd/actions/workflows/firmware-release.yml)，点击 Run workflow，分支选 main。
+2. 默认的 `verify` 仅签署随机挑战并用 V19 公钥验证，不写仓库、不发版。正式发布请选择 `publish`，填写比当前版本高的版本号，如 `19.0.1`，不带 v。此流程只适用于主程序更新，分区、引导、REC 或信任根变更需另行迁移。
+3. 提交后在运行页点击 Review deployments，核对提交、签名任务和固件摘要后批准 `firmware-signing`。校验模式不生成固件摘要。只批准自己主动启动且核对过的任务。
+4. 正式发布会更新版本号和签名包，推送 main，创建 GitHub Release 并等待 Pages 返回相同的更新包。如果线上检查超时，先看已生成的提交、Release 和 Pages 状态，不要盲目重复发布。
+
+签名使用受保护环境中的 `SPF_OTA_PRIVATE_KEY`。只有签名步骤读取它，编译和发布任务拿不到私钥。环境只接受 main，指定 Zhuym07 审批，禁用管理员绕过。请保留独立的加密备份，GitHub Secrets 不提供密钥取回功能。切勿将密钥写进仓库、日志、构建产物或 Pages。若需更换公钥，须同步调整签名工作流中的校验公钥并迁移设备。
+
+## 本地维护与离线签名
+
 正式站只发布 release 中已经签名和校验的版本。Pages 无需访问私钥。设备使用 https://spe-i-cyd-gitcheck.pages.dev/firmware/SPFI.UPD 作为固定源。变更域名、证书根或签名公钥需要考虑旧 REC 的兼容性。
 
 1. 使用 ESP-IDF v5.4.1 的已激活环境在 boot 目录运行 `idf.py set-target esp32` 和 `idf.py bootloader`。仅在更新引导时复制 build/bootloader/bootloader.bin 到 release。勿用 PlatformIO 默认引导替换。

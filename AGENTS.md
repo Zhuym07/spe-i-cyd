@@ -48,4 +48,4 @@ SPF-I 是基于 ESP32-2432S028R 的《重返未来：1999》同人联络器。�
 
 ## V19 恢复与固件发布
 
-更新逻辑位于 rescue，屏幕初始化在 shared/display.h。改动分区时同步核对 firmware/ota.csv、rescue/lab.csv、引导选择、发布脚本和网页写入边界。保留旧用户的 NVS 和 V19 画位。按 RELEASE.md 离线签名，私钥不得进入仓库、Pages 或 CI。仅改源码不会改变已发布的签名镜像。
+更新逻辑位于 rescue，屏幕初始化在 shared/display.h。改动分区时同步核对 firmware/ota.csv、rescue/lab.csv、引导选择、发布脚本和网页写入边界。保留旧用户的 NVS 和 V19 画位。按 RELEASE.md 通过受保护的 firmware-signing 环境或离线签名。私钥不得进入仓库、Pages、日志、构建产物或普通 CI 任务。仅改源码不会改变已发布的签名镜像。
