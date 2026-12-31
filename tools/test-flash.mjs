@@ -15,7 +15,7 @@ class ESPLoader {
  async after(){}
 }
 `;
-const src=(await readFile('tools/app.js','utf8')).replace(/^import .*;/,mock);
+const src=(await readFile('tools/app.js','utf8')).replace(/^import .*;/m,mock);
 await page.addInitScript(()=>{window.writes=[];Object.defineProperty(navigator,'serial',{value:{requestPort:async()=>({})}})});
 await page.route('https://test.invalid/**',async route=>{
  const u=new URL(route.request().url()).pathname;
@@ -33,18 +33,18 @@ assert.deepEqual(await page.evaluate(()=>window.writes),[]);
 await press();await press();await page.check('[value=full]');await press();await press();
 assert.deepEqual(await page.evaluate(()=>window.writes),[65536,0]);
 let failed=0;
-await page.route('**/firmware/v17.json*',r=>{failed++;return r.fulfill({status:404})});
+await page.route('**/firmware/v18-beta.json*',r=>{failed++;return r.fulfill({status:404})});
 await press();
 assert.equal(failed,2);
-assert.match(await page.locator('output').textContent(),/v17.json.*HTTP 404/);
+assert.match(await page.locator('output').textContent(),/v18-beta.json.*HTTP 404/);
 assert.doesNotMatch(await page.locator('output').textContent(),/数据线/);
-await page.unroute('**/firmware/v17.json*');
-await page.route('**/spf-i-v17.bin',r=>r.fulfill({status:503}),{times:1});
+await page.unroute('**/firmware/v18-beta.json*');
+await page.route('**/spf-i-v18-beta.bin',r=>r.fulfill({status:503}),{times:1});
 await press();
 assert.equal(await page.locator('#connect').textContent(),'确认覆盖并安装');
 await page.click('#cancel');
 assert.deepEqual(await page.evaluate(()=>window.writes),[65536,0]);
-await page.route('**/spf-i-v17.bin',r=>r.fulfill({body:'corrupt'}));await press();
+await page.route('**/spf-i-v18-beta.bin',r=>r.fulfill({body:'corrupt'}));await press();
 assert.match(await page.locator('output').textContent(),/校验失败/);
 console.log('wrong chip, partition mismatch, cancel, upgrade, install, corrupt image OK');
 }finally{await browser.close()}

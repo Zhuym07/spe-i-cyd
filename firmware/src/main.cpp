@@ -1,9 +1,10 @@
+// GPL-3.0-only. Original SPF-I code by Zhuym07 / CkarFly. See TERMS.md for GPL 7(b), 7(c).
 #include <Arduino.h>
 #include <atomic>
 #include <SPI.h>
 #include <Preferences.h>
 #include <driver/i2s.h>
-#include "classic.h"
+
 #include "pages.h"
 #include "pocket.h"
 // Separate software bus for XPT2046. VSPI is dedicated to TF.
@@ -41,12 +42,12 @@ int pressure(Point* point=nullptr){
  return z1>0&&z1<4095&&z2>0&&z2<=4095 ? z1+4095-z2 : 0;
 }
 
-extern const uint8_t frames[] asm("_binary_frames_bin_start");
+
 extern const int8_t sound[] asm("_binary_audio_bin_start");
 SPIClass lcd(HSPI);
 Preferences settings;
 constexpr int CS=15,DC=2,BL=21,RED=4;
-uint8_t pixels[76800], *shade,beam[601];
+uint8_t pixels[38400],beam[601];
 uint16_t strip[320*8], ramp[280], colors[8];
 int last=-1,mode;
 uint32_t epoch,pausedAt;
@@ -55,7 +56,7 @@ bool pendingTap=false;
 void togglePhoto(uint32_t now){
  if(photoMode){
   epoch+=now-pausedAt;
-  last=-1; // Rebuild the original delta stream after leaving the photo loop.
+  last=-1;
   photoMode=false;
  }else{
   pausedAt=now;
@@ -65,7 +66,7 @@ void togglePhoto(uint32_t now){
 }
 
 TaskHandle_t player=nullptr;
-enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP,LCD_MENU};
+enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP,LCD_MENU,BT_MENU,ABOUT};
 Screen screen=HOME;
 bool muted=false;
 bool preferred=true;
@@ -86,7 +87,16 @@ void setDisplay(uint8_t light,uint8_t green){
  nextDraw=0;
 }
 
+void cue(int length);
+namespace Speaker {
+ extern std::atomic<int> request;
+ bool active();
+}
 void cue(int length){
+ if(Speaker::active()){
+  Speaker::request=muted?128:length;
+  length=128;
+ }
  if(player)xTaskNotify(player,muted?128:length,eSetValueWithOverwrite);
 }
 void enter(Screen s){
@@ -96,11 +106,23 @@ void enter(Screen s){
  Serial.printf("screen=%d\n",s);
 }
 void rect(int x,int y,int w,int h,int c=1){
- for(int j=0;j<h;j++)memset(pixels+(y+j)*320+x,c,w);
+ if(x<0){w+=x;x=0;}
+ w=min(320-x,w);
+ if(w<=0)return;
+ for(int j=max(0,y);j<min(y+h,240);j++){
+  auto q=pixels+160*j+x/2;
+  int n=w;
+  if(x&1){*q=(*q&15)|(c<<4);q++;n--;}
+  memset(q,17*c,n/2);
+  if(n&1)q[n/2]=(q[n/2]&240)|c;
+ }
 }
 void restart();
 #include "idle.h"
 #include "reader.h"
+#include "speaker.h"
+#include "about.h"
+#include "scene.h"
 const Point targets[]={{28,28},{292,28},{292,212},{28,212},{160,120}};
 struct Mapping {
  float cx,cy,ax,ay,bx,by;
@@ -149,7 +171,10 @@ void loadMap(){
 void drawCalibration(){
  int n=7+(calError?calError:(step==4));
  const uint8_t* bits=pages+n*9600;
- for(int i=0;i<76800;i++)pixels[i]=(bits[i/8]>>(7-i%8))&1;
+ for(int i=0;i<38400;i++){
+  int pair=bits[i/4]>>(6-2*(i%4));
+  pixels[i]=((pair>>1)&1)|((pair&1)<<4);
+ }
  for(int i=0;i<5;i++)rect(116+18*i,87,i<=step?14:10,i<=step?5:2);
  Point p=targets[step];
  rect(p.x-16,p.y-1,33,3);rect(p.x-1,p.y-16,3,33);
@@ -165,10 +190,12 @@ bool inBackKey(Point p){return p.x>=220 && p.y>=205;}
 void goBack(){
  if(screen==INBOX)Shelf::back();
  else if(screen==MENU)idleStart();
- else if(screen==LCD_MENU||screen==HELP)enter(OPTIONS);
+ else if(screen==ABOUT||screen==BT_MENU||screen==LCD_MENU||screen==HELP)enter(OPTIONS);
  else enter(MENU);
 }
 void drawUI(){
+ if(screen==ABOUT){About::draw();backKey();return;}
+ if(screen==BT_MENU){Speaker::draw();backKey();return;}
  if(screen==CAL){drawCalibration();return;}
  if(screen==IDLE){idleScene();return;}
  if(screen==INBOX){Shelf::draw();backKey();return;}
@@ -176,20 +203,25 @@ void drawUI(){
  if(screen==LCD_MENU)page=11;
  if(screen==ARCHIVE && continuous)page=12;
  const auto bits=pages+page*9600;
- for(int i=0;i<76800;i++)pixels[i]=(bits[i/8]>>(7-i%8))&1;
+ for(int i=0;i<38400;i++){
+  int pair=bits[i/4]>>(6-2*(i%4));
+  pixels[i]=((pair>>1)&1)|((pair&1)<<4);
+ }
  uint32_t t=millis()-uiTime;
  if(screen==SCAN)monitor();
  backKey();
  if(screen==LCD_MENU){
   for(int row=0;row<2;row++){
    int x=108+40*(row?greenLevel:brightness),y=48+59*row;
-   for(int j=y;j<y+43;j++)for(int i=x;i<x+35;i++)pixels[320*j+i]^=1;
+   for(int j=y;j<y+43;j++)for(int i=x;i<x+35;i++)pixels[160*j+i/2]^=1<<((i&1)*4);
    rect(x,y+45,35,3);
   }
   const uint8_t swatch[]={1,3,2,5,4,7,0,0};
   for(int i=0;i<8;i++)rect(61+30*i,169,30,22,swatch[i]);
  }
  if(screen==OPTIONS){
+  About::menu();
+  rect(54,40,256,29,0);Shelf::text(58,47,muted?"提示音 关":"提示音 开",156);Shelf::btn(159,40,147,29,Speaker::active()?"蓝牙已连接":"蓝牙音箱");
   rect(220,84,24,12);rect(222,86,20,8,0);rect(surprises?234:223,87,8,6);
  }
 }
@@ -205,6 +237,7 @@ void click(Point p){
  }
  if(inBackKey(p)){goBack();return;}
  if(screen==HOME)return;
+ if(screen==BT_MENU){Speaker::tap(x,y);return;}
  if(screen==INBOX){Shelf::click(x,y);return;}
  if(screen==LCD_MENU){
   if(y>204){if(x<128)setDisplay(4,0);}
@@ -215,7 +248,11 @@ void click(Point p){
   }
   return;
  }
- if(screen==OPTIONS && y>204 && x<144){idleStart();return;}
+ if(screen==OPTIONS && y>=205){
+  if(x>=About::left && x<About::right)enter(ABOUT);
+  else if(x<104)idleStart();
+  return;
+ }
  if(y>204)return;
  if(screen==SCAN){baseline();return;}
  if(y<39||row>=5)return;
@@ -233,6 +270,7 @@ void click(Point p){
   }
  }
  else if(screen==OPTIONS){
+  if(row==0 && x>=155){enter(BT_MENU);return;}
   if(row==0){muted=!muted;settings.putBool("mute",muted);cue(4096);}
   if(row==1){surprises=!surprises;settings.putBool("events",surprises);}
   if(row==2)startCal();
@@ -350,28 +388,9 @@ uint16_t tinted(int r,int g,int b){
  int lift=(g>80?(g-80)*greenLevel/28:0);
  return rgb(r*(100-13*greenLevel)/100,min(255,g+lift),b*(100-17*greenLevel)/100);
 }
-void decode(int f){
- if(f==480||f==0)memset(pixels,0,sizeof pixels);
- uint32_t off[2];memcpy(off,frames+4*f,8);
- for(unsigned pos=off[0];pos<off[1];pos+=4){
-  uint32_t v;memcpy(&v,frames+2464+pos,4);
-  memset(pixels+(v&131071),v>>29,1+((v>>17)&4095));
- }
-}
 void render(int f){
  if(screen!=HOME)drawUI();
- else if(classic){
-  last=f;
-  const uint8_t* bits=art+2400*f;
-  for(int y=0;y<120;y++){
-   auto dst=pixels+640*y;
-   for(int x=0;x<160;x++){
-    uint8_t ink=(bits[y*20+x/8]>>(7-x%8))&1;
-    dst[2*x]=dst[2*x+1]=ink;
-   }
-   memcpy(dst+320,dst,320);
-  }
- } else {for(;last<f;)decode(++last);}
+ else {last=f;Film::draw(classic,f);}
  int ms=screen!=HOME?2000+(millis()-uiTime)%10000:classic?f*100:f*1000/30;
  bool inv=!classic&&ms>=260&&ms<1760&&(ms-260)%500<120;
  auto color=[inv](int r,int g,int b){return inv?tinted(181-r,249-g,101-b):tinted(r,g,b);};
@@ -392,7 +411,11 @@ void render(int f){
    int row=reverseRows?239-y-j:y+j;
    int pos=row*320,b=beam[300+row-line];
    for(int x=0;x<320;x++,pos++){
-    int k=pixels[pos];strip[320*j+x]=k?colors[k]:ramp[shade[pos]+b];
+    int k=(pixels[pos/2]>>((pos&1)*4))&7;
+    int distance=(x-155)*(x-155)+(row-81)*(row-81);
+    int shade=255-((distance*135+32768)>>16);
+    if(!(row&1))shade-=(shade*18+500)/1000;
+    strip[320*j+x]=k?colors[k]:ramp[shade+b];
    }
   }
   for(auto &v:strip)v=__builtin_bswap16(v);
@@ -506,7 +529,7 @@ void gestures(){
  if(now-released>460&&!held)pendingTap=false;
 }
 void setup(){
- Serial.begin(115200);delay(200);Serial.println("SPF-I v17");
+ Serial.begin(115200);delay(200);Serial.println(About::version);
  for(int p:{4,16,17,33,5}){pinMode(p,OUTPUT);digitalWrite(p,HIGH);}
  pinMode(0,INPUT_PULLUP);pinMode(36,INPUT);
  pinMode(BL,OUTPUT);digitalWrite(BL,LOW);
@@ -525,14 +548,11 @@ void setup(){
  touch.begin(25,39,32,33);pressure();
  lcd.begin(14,12,13,15);
  panel();
- shade=new uint8_t[76800]; for(int i=0;i<76800;i++){
-  int x=i%320-155,y=i/320-81;
-  shade[i]=roundf(255*(1-.21f*(x*x+y*y)/26000)*(i/320%2?1:.982f));
- }
  for(int i=-300;i<=300;i++)beam[i+300]=roundf(20.4f*expf(-i*i/529.f));
  Shelf::testLayout();audioInit();loadMap();if(calibrated)restart();else startCal();
 }
 void loop(){
+ Speaker::tick();
  gestures();
  static uint32_t down=0;
  bool key=!digitalRead(0);
@@ -565,11 +585,9 @@ void loop(){
    // Two full pulse cycles, after the inverted startup flashes.
    f=75+((at+elapsed)%2500)*30/1000;
   }else{
-   // Frame 480 is a keyframe with the complete message, rain and cursor.
+   // Loop the fully typed message, rain and cursor.
    f=480+((at>=16000?at-16000:0)+elapsed)%4500*30/1000;
   }
-  if(!classic && f<last)last=-1;
-  if(!classic && f>=480 && last<480)last=479;
   if(f!=last){render(f);backlight(true);}
   delay(1);return;
  }
@@ -591,10 +609,6 @@ void loop(){
  t=millis()-epoch;
  int f=classic?(t<2400?t/100:24+((t-2400)%3200)/100):
     (t<16000?t*30/1000:480+((t-16000)%4500)*30/1000);
- if(!classic && f>=480 && last<480)last=479;
- if(f<last)last=479;
  if(f!=last){render(f);backlight(true);}
  delay(1);
 }
-
-

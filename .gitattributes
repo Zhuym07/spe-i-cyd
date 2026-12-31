@@ -5,3 +5,6 @@
 firmware/src/pages.h linguist-generated=true
 firmware/src/pocket.h linguist-generated=true
 firmware/src/classic.h linguist-generated=true
+
+*.pdf binary
+firmware/src/scene_data.h linguist-generated=true

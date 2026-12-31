@@ -68,7 +68,7 @@ void idleScene(){
  if(int32_t(glitch-now)>0){
   for(int i=0;i<7;i++){
    int row=30+esp_random()%163;
-   memmove(pixels+320*row+12,pixels+320*row,320*3-12);
+   memmove(pixels+160*row+6,pixels+160*row,160*3-6);
   }
  }
 }

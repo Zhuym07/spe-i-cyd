@@ -8,4 +8,4 @@ python tools/release.py
 npm run build
 node tools/site-url.mjs
 test -s site/app.js
-test -s site/firmware/spf-i-v17.bin
+test -s site/firmware/spf-i-v18-beta.bin

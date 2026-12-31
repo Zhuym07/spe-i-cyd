@@ -18,6 +18,9 @@ try{
  await page.goto(process.argv[2]||'http://127.0.0.1:'+server.address().port);
  await page.waitForFunction(()=>!document.querySelector('output').textContent.includes('正在检查'));
  assert.equal(await page.locator('h1').count(),1);
+ assert.equal(await page.locator('#about a[download]').getAttribute('href'),'/print/SPF-I_A4.pdf');
+ assert.match(await page.locator('#about').innerText(),/Zhuym07 \/ CkarFly/);
+ assert.equal((await readFile('site/print/SPF-I_A4.pdf')).subarray(0,5).toString(),'%PDF-');
  const og=await page.locator('[property="og:image"]').getAttribute('content');
  assert.equal(og,await page.locator('[name="twitter:image"]').getAttribute('content'));
  assert.deepEqual(await page.evaluate(async url=>{

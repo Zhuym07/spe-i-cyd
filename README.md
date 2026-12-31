@@ -17,10 +17,12 @@ SPF-I is a fan-made Reverse: 1999 pocket communicator for the 2.8-inch Cheap Yel
 | 音频 | GPIO26 板载功放，另接匹配的无源喇叭 |
 | 存储 | FAT32 microSD，CS 5、SCK 18、MISO 19、MOSI 23 |
 | 触控 | CS 33、CLK 25、MISO 39、MOSI 32，软件 SPI 独立于存储卡 |
-| 版本 | V17，保留 V10 阅读位置的按书迁移 |
+| 版本 | V18 Beta，保留 V10 阅读位置的按书迁移 |
 
 <a id="install"></a>
 ## 安装与更新
+
+**V18 是测试版。** 新增经典蓝牙音箱输出，尚未进行真机配对测试。将音箱置于配对模式，打开“设置 → 蓝牙音箱 → 开启并搜索”，选择设备试听。无音箱时仍可使用原板输出。“设置 → 关于”列出项目来源和许可。
 
 1. 备份原程序和重要数据。用 USB 数据线连接电脑，关闭串口监视器。在桌面 Chrome 或 Edge 打开 [Web Serial 刷写器](https://spf-i.ckar.fly/#install)。
 2. 已有兼容 SPF-I（含旧名 SPE-I） 选「升级现有 SPF-I」。首次安装选「首次安装或重置」。连接后核对板型，再确认写入。不要用于加密或启用安全启动的设备。
@@ -31,10 +33,10 @@ SPF-I is a fan-made Reverse: 1999 pocket communicator for the 2.8-inch Cheap Yel
 
 自动模式读取 0x04 和 0xD3，并用显存回读判断行宽。ILI9341V 可能与 ILI9341 共用 ID，先试标准配置，备用配置保留面板默认电压和伽马。无回读时默认标准横屏。仅适用于相同 SPI 接线与 XPT2046 电阻触摸板，不适用于电容触摸版。
 
-离线安装可下载 [合并镜像](https://spf-i.ckar.fly/firmware/spf-i-v17.bin) 并比对 [SHA256SUMS](https://spf-i.ckar.fly/firmware/SHA256SUMS)。以下为 esptool 4.x 的完整安装命令，替换串口后使用。它会覆盖设备设置。
+离线安装可下载 [合并镜像](https://spf-i.ckar.fly/firmware/spf-i-v18-beta.bin) 并比对 [SHA256SUMS](https://spf-i.ckar.fly/firmware/SHA256SUMS)。以下为 esptool 4.x 的完整安装命令，替换串口后使用。它会覆盖设备设置。
 
 ```sh
-esptool.py --chip esp32 --port COM3 --baud 460800 write_flash 0x0 spf-i-v17.bin
+esptool.py --chip esp32 --port COM3 --baud 460800 write_flash 0x0 spf-i-v18-beta.bin
 ```
 
 ## 操作
@@ -72,7 +74,12 @@ python -m http.server 8080 --directory site
 
 Cloudflare Pages 直接连接 GitHub 仓库，生产分支为 `main`。以仓库根目录为构建目录，执行 `bash tools/pages.sh`，输出目录为 `site`。使用 Node.js 22 和 Python 3.11，保留 Pages 的 npm 自动安装。脚本编译 ESP32 固件，生成合并镜像、校验清单和网页刷写器。绑定自有域名后，在 Pages 生产环境设置 SITE_URL（例如 https://example.org）并重新部署，即可同步 canonical、分享卡片、结构化数据和站点地图。README 和 GitHub About 链接需另行更新。
 
-## 授权
+## A4 自印贴纸
 
-原创代码采用 [GPL-3.0-only](LICENSE)。原角色和标识归各自权利人。美术、字体与第三方库见 [NOTICE.md](NOTICE.md)。不含 3D 模型和打印文件。
+[下载键盘与铭牌 PDF](site/print/SPF-I_A4.pdf) · A4 单面六套。按实际大小 100% 打印，关闭“适合页面”，确认校准线为 50 mm。每套含 88 × 54 mm 键盘和 29 × 7 mm 铭牌。按裁切标记剪下后先干放对位。
 
+## 授权与署名
+
+原作者 **Zhuym07 / CkarFly** · [原项目](https://github.com/Zhuym07/spf-i-cyd)
+
+原创代码采用 [GPL-3.0-only](LICENSE) 及 [第 7 条 (b)(c) 附加条款](TERMS.md)。分发时保留原作者和来源，明确标识修改版。A4 中可授权的原创设计采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)。其他贴纸和模型不随仓库发布。角色像素图、标志、字体及第三方组件的权利边界见 [NOTICE.md](NOTICE.md)。

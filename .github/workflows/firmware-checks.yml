@@ -1,0 +1,14 @@
+name: Firmware UI checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  about:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python firmware/check_about.py
+      - run: python firmware/test_about.py

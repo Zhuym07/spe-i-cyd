@@ -1,3 +1,4 @@
+// GPL-3.0-only. Original SPF-I code by Zhuym07 / CkarFly. See TERMS.md for GPL 7(b), 7(c).
 import {ESPLoader, Transport} from '@espressif/esptool-js';
 const $=s=>document.querySelector(s), status=$('#status'), btn=$('#connect'), cancel=$('#cancel'), meter=$('progress');
 const radios=[...document.querySelectorAll('[name=mode]')];
@@ -47,9 +48,9 @@ async function download(name,format){
  }
 }
 async function load(){
- manifest=await download('v17.json','json');
- if(manifest?.version!=='17.0.0')throw new FirmwareError('固件清单版本不符，请刷新本页。');
- bytes=new Uint8Array(await download('spf-i-v17.bin','arrayBuffer'));
+ manifest=await download('v18-beta.json','json');
+ if(manifest?.version!=='18.0.0-beta')throw new FirmwareError('固件清单版本不符，请刷新本页。');
+ bytes=new Uint8Array(await download('spf-i-v18-beta.bin','arrayBuffer'));
  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
  if(sha!==manifest.sha256||bytes.length!==manifest.size||bytes[65536]!==233)throw new FirmwareError('固件校验失败，已停止。请刷新本页后重试。');
 }
