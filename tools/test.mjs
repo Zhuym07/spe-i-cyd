@@ -4,7 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {strict as assert} from 'node:assert';
 const server=createServer(async(req,res)=>{
  try{
- const path=req.url==='/'?'/index.html':req.url;
+ const pathname=req.url.split('?')[0];
+ const path=pathname==='/'?'/index.html':pathname;
  if(path.includes('..'))throw Error();
  const data=await readFile('site'+path);
  res.setHeader('content-type',({html:'text/html',js:'text/javascript',css:'text/css',gif:'image/gif',png:'image/png',svg:'image/svg+xml'})[path.split('.').pop()]||'application/octet-stream');res.end(data);
@@ -35,6 +36,16 @@ try{
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await page.locator('[value=full]').check();
  assert((await page.locator('#warning').textContent()).includes('覆盖'));
+ await page.click('#language');
+ await page.waitForSelector('html[lang="en"]');
+ assert.equal(await page.locator('h1').innerText(),'Foundation Communicator');
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.check('[value=full]');
+ assert.match(await page.innerText('#warning'),/Back up/);
+ await page.goto(new URL('/',page.url()).href);
+ await page.waitForSelector('html[lang="en"]');
+ await page.click('#language');
+ await page.waitForSelector('html[lang="zh-CN"]');
  assert.deepEqual(errors,[]);
  console.log('desktop, mobile, previews, erase warning OK');
 }finally{await browser.close();server.close()}

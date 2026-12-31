@@ -17,7 +17,7 @@ static QueueHandle_t events;
 static Device list[12],target;
 static int count=0,page=0;
 static uint32_t since=0,retry=0;
-static const char* note="蓝牙未开启";
+static const char* note="";
 std::atomic<int> request{0};
 bool active(){return state==Playing;}
 static void change(State s,const char* msg){
@@ -99,16 +99,16 @@ static bool init(){
 }
 static void scan(){
  count=page=0;
- if(esp_bt_gap_start_discovery(ESP_BT_INQ_MODE_GENERAL_INQUIRY,7,0)==ESP_OK)change(Scanning,"搜索中，点击音箱连接");
- else change(Idle,"未能搜索，请重试");
+ if(esp_bt_gap_start_discovery(ESP_BT_INQ_MODE_GENERAL_INQUIRY,7,0)==ESP_OK)change(Scanning,uiText("搜索中，点击音箱连接","Scanning. Tap a speaker."));
+ else change(Idle,uiText("未能搜索，请重试","Scan failed. Retry."));
 }
 static void connect(){
- if(esp_a2d_source_connect(target.addr)==ESP_OK)change(Connecting,"正在连接");
- else change(Idle,"连接失败，请重试");
+ if(esp_a2d_source_connect(target.addr)==ESP_OK)change(Connecting,uiText("正在连接","Connecting"));
+ else change(Idle,uiText("连接失败，请重试","Connect failed. Retry."));
 }
 static void close(){
  request=128;
- esp_a2d_source_disconnect(target.addr);change(Closing,"正在断开");
+ esp_a2d_source_disconnect(target.addr);change(Closing,uiText("正在断开","Disconnecting"));
 }
 static void tick(){
  if(!events)return;
@@ -123,48 +123,48 @@ static void tick(){
     int i=0;while(i<count&&memcmp(list[i].addr,e.dev.addr,6))i++;
     if(i<12){if(i==count){list[count++]=e.dev;}else if(e.dev.name[0])list[i]=e.dev;}
    }break;
-   case EndScan:if(state==Waiting)connect();else if(state==Scanning)change(Idle,count?"请选择音箱":"请开启配对模式");break;
-   case Connected:if(same&&state==Connecting){retry=0;change(Starting,"正在启动音频");}
+   case EndScan:if(state==Waiting)connect();else if(state==Scanning)change(Idle,count?uiText("请选择音箱","Select speaker"):uiText("请开启配对模式","Enable pairing mode"));break;
+   case Connected:if(same&&state==Connecting){retry=0;change(Starting,uiText("正在启动音频","Starting audio"));}
     else esp_a2d_source_disconnect(e.dev.addr);break;
    case Disconnected:if(same && state>=Connecting && state<=Closing){
-    request=128;change(Idle,"已回到本机");
+    request=128;change(Idle,uiText("已回到本机","Local audio"));
    }break;
    case CanStart:if(state==Starting)esp_a2d_media_ctrl(ESP_A2D_MEDIA_CTRL_START);break;
-   case Streaming:if(state==Starting){change(Playing,"已连接");if(screen==BT_MENU)cue(4096);}break;
-   case Stopped:if(state==Playing)change(Starting,"恢复音频中");break;
+   case Streaming:if(state==Starting){change(Playing,uiText("已连接","Connected"));if(screen==BT_MENU)cue(4096);}break;
+   case Stopped:if(state==Playing)change(Starting,uiText("恢复音频中","Resuming audio"));break;
   }
  }
  uint32_t now=millis(),age=now-since;
  if(state==Starting&&int32_t(now-retry)>=0){retry=now+900;esp_a2d_media_ctrl(ESP_A2D_MEDIA_CTRL_CHECK_SRC_RDY);}
  if((state==Starting||state==Connecting)&&age>18000)close();
- if((state==Waiting||state==Closing||state==Booting||state==Scanning)&&age>18000)change(Failed,"请重启后重试");
+ if((state==Waiting||state==Closing||state==Booting||state==Scanning)&&age>18000)change(Failed,uiText("请重启后重试","Restart and retry"));
 }
 static bool busy(){return state>=Waiting&&state<=Closing;}
 static void draw(){
  using Shelf::text;using Shelf::btn;
- memset(pixels,0,sizeof pixels);Shelf::title("蓝牙音箱","A2DP");
- text(10,37,note,state==Idle||state==Failed?196:314);
+ memset(pixels,0,sizeof pixels);Shelf::title(uiText("蓝牙音箱","BT speaker"),"A2DP");
+ text(10,37,state==Off?uiText("蓝牙未开启","Bluetooth off"):note,state==Idle||state==Failed?196:314);
  if(state==Off){
-  text(12,80,"请将音箱切换到配对模式。");
-  text(12,113,"连接后，提示音由音箱播放。");
-  btn(12,152,296,40,"开启并搜索");
+  text(12,80,uiText("请将音箱切换到配对模式。","Put the speaker in pairing mode."));
+  text(12,113,uiText("连接后，提示音由音箱播放。","Alerts will play on the speaker."));
+  btn(12,152,296,40,uiText("开启并搜索","Enable and scan"));
  }else if(busy()){
-  text(10,72,target.name[0]?target.name:"蓝牙音箱");
-  if(state==Playing)btn(12,114,296,38,muted?"取消静音并试听":"试听提示音");
-  if(state!=Waiting&&state!=Closing)btn(12,159,296,38,"断开连接");
+  text(10,72,target.name[0]?target.name:uiText("蓝牙音箱","BT speaker"));
+  if(state==Playing)btn(12,114,296,38,muted?uiText("取消静音并试听","Unmute and test"):uiText("试听提示音","Test tone"));
+  if(state!=Waiting&&state!=Closing)btn(12,159,296,38,uiText("断开连接","Disconnect"));
  }else if(state==Idle||state==Scanning){
   for(int j=0;j<4&&page+j<count;j++){
    auto &d=list[page+j];char suffix[9];snprintf(suffix,sizeof suffix,"%02X%02X",d.addr[4],d.addr[5]);
-   text(12,64+j*35,d.name[0]?d.name:"未命名设备",260);text(272,64+j*35,suffix);rect(10,88+j*35,300,1);
+   text(12,64+j*35,d.name[0]?d.name:uiText("未命名设备","Unnamed device"),260);text(272,64+j*35,suffix);rect(10,88+j*35,300,1);
   }
-  if(count>4)btn(116,207,98,31,"翻页");
-  if(state==Idle)btn(6,207,104,31,"搜索");
+  if(count>4)btn(116,207,98,31,uiText("翻页","Next"));
+  if(state==Idle)btn(6,207,104,31,uiText("搜索","Scan"));
  }
- if(state==Idle||state==Failed)btn(198,32,115,25,"关闭并重启");
+ if(state==Idle||state==Failed)btn(198,32,115,25,uiText("关闭并重启","Off & restart"));
 }
 static void tap(int x,int y){
  if(state==Off && y>=152&&y<=192){
-  change(Booting,"正在开启");if(!init())change(Failed,"开启失败");
+  change(Booting,uiText("正在开启","Starting"));if(!init())change(Failed,uiText("开启失败","Start failed"));
  }else if((state==Idle||state==Failed)&&y>=32&&y<57&&x>=198)ESP.restart();
  else if(state==Playing&&y>=114&&y<=152){
   if(muted){muted=false;settings.putBool("mute",false);}cue(4096);
@@ -175,7 +175,7 @@ static void tap(int x,int y){
    int i=page+(y-56)/35;
    if(i<count){
     target=list[i];
-    if(state==Scanning){change(Waiting,"准备连接");if(esp_bt_gap_cancel_discovery()!=ESP_OK)connect();}
+    if(state==Scanning){change(Waiting,uiText("准备连接","Preparing"));if(esp_bt_gap_cancel_discovery()!=ESP_OK)connect();}
     else connect();
    }
   }

@@ -117,11 +117,11 @@ void listDir(const char* dir){
 void mount(){
  close();listAt=0;
  mounted=SD.begin(5,SPI,8000000,"/sd",4,false);
- if(!mounted){change(EMPTY,"未检测到存储卡");return;}
+ if(!mounted){change(EMPTY,uiText("未检测到存储卡","No card detected"));return;}
  recordDir=SD.exists("/SPE-I")?"/SPE-I":"/SPF-I";
  listDir("/");
  if(SD.exists("/Books"))listDir("/Books");
- if(!count){change(EMPTY,"未找到 TXT 文件");return;}
+ if(!count){change(EMPTY,uiText("未找到 TXT 文件","No TXT files found"));return;}
  std::sort(files,files+count);
  Record last;
  uint32_t recent=loadRecord("recent",last)?last.value.pos:settings.getUInt("recent10",0);
@@ -172,7 +172,7 @@ uint32_t indexed=0,indexPos=0,total=0,wanted=0;
 void resetIndex(){indexed=total=wanted=0;indexPos=base;pageMap[0]=base;}
 void save(){
  Record r;r.value=mark;r.size=limit;r.scale=zoom;
- if(!storeRecord(tag,r,revision))msg="卡写入失败";
+ if(!storeRecord(tag,r,revision))msg=uiText("卡写入失败","Write error");
 }
 void indexTick(){
  if(state==EMPTY||!file||total||failed||(state!=READ&&state!=JUMP&&state!=TOOLS))return;
@@ -190,7 +190,7 @@ void indexTick(){
 void go(uint32_t n){
  if(total)n=min(total,n);
  if(!n)n=1;
- if(n>indexed+1){wanted=n;msg="正在定位";dirty=true;return;}
+ if(n>indexed+1){wanted=n;msg=uiText("正在定位","Locating...");dirty=true;return;}
  uint32_t block=min((n-1)/32,2047u);
  if(block*32>=indexed&&block)block--;
  uint32_t pos=pageMap[block];
@@ -202,11 +202,11 @@ void tick(){
  if(millis()-usedAt>=180000){exitToMenu();return;}
  indexTick();
  if(wanted&&(total||indexed>=wanted))go(wanted);
- if(failed){failed=false;file.close();change(EMPTY,"读取失败，请检查存储卡");}
+ if(failed){failed=false;file.close();change(EMPTY,uiText("读取失败，请检查存储卡","Read failed. Check the card."));}
 }
 void openBook(int i){
  book=i;file.close();file=SD.open(files[i],FILE_READ);
- if(!file||!file.size()){file.close();change(LIST,"文件为空或不可读");return;}
+ if(!file||!file.size()){file.close();change(LIST,uiText("文件为空或不可读","Empty or unreadable file"));return;}
  limit=file.size();bufSize=cursor=0;failed=false;
  int a=take(),b=take(),c=take();
  base=0;enc=0;
@@ -220,7 +220,7 @@ void openBook(int i){
    if(ch>=128&&utf(ch,take)==0x25a1){enc=1;break;}
   }
  }
- if(failed||limit<=base){failed=false;file.close();change(LIST,"无可读内容");return;}
+ if(failed||limit<=base){failed=false;file.close();change(LIST,uiText("无可读内容","No readable text"));return;}
  uint32_t h=2166136261u;for(char ch:files[i])h=(h^uint8_t(ch))*16777619u;
  Record recent;
  if(!loadRecord("recent",recent)||recent.value.pos!=h){
@@ -250,18 +250,18 @@ void draw(){
   after=layout(mark.pos,true);
   int bar=limit?int(304ull*after/limit):0;
   rect(8,206,304,1,4);rect(8,205,bar,3);
-  text(9,215,msg.length()?msg:mark.markNum&&mark.bookmark==mark.pos?"已标记":"选项",105);
+  text(9,215,msg.length()?msg:mark.markNum&&mark.bookmark==mark.pos?uiText("已标记","Marked"):uiText("选项","Options"),105);
   text(106,215,String(mark.num)+"/"+(total?String(total):"..."),222);
   return;
  }
- title("收件箱",state==LIST?String(listAt/5+1)+" / "+String((count+4)/5):state==JUMP?"PAGE":state==TOOLS?"TXT":state==EMPTY?"TF":"PIN");
+ title(uiText("收件箱","Inbox"),state==LIST?String(listAt/5+1)+" / "+String((count+4)/5):state==JUMP?"PAGE":state==TOOLS?"TXT":state==EMPTY?"TF":"PIN");
  if(state==ASK){
-  text(20,58,msg.length()?msg:"访问设置");text(20,92,"可设置四位数字访问码。");
-  text(20,118,"仅限本机，文件保持原样。");
-  btn(10,151,145,48,"跳过");btn(164,151,146,48,"设置");
+  text(20,58,msg.length()?msg:uiText("访问设置","Access control"));text(20,92,uiText("可设置四位数字访问码。","Set an optional four-digit PIN."));
+  text(20,118,uiText("仅限本机，文件保持原样。","Local lock only. Files stay as is."));
+  btn(10,151,145,48,uiText("跳过","Skip"));btn(164,151,146,48,uiText("设置","Set PIN"));
  }else if(state==EMPTY){
-  text(16,69,msg);text(16,106,"位置  /  或  /Books");
-  btn(10,151,300,48,"重新读取");
+  text(16,69,msg);text(16,106,uiText("位置  /  或  /Books","Look in / or /Books"));
+  btn(10,151,300,48,uiText("重新读取","Reload"));
  }else if(state==LIST){
   for(int i=listAt;i<min(count,listAt+5);i++){
    int y=40+(i-listAt)*33;
@@ -269,22 +269,22 @@ void draw(){
    text(10,y,String(i+1));text(43,y,name.substring(0,name.length()-4),308);rect(9,y+24,300,1,3);
   }
   if(msg.length())text(12,215,msg,219);
-  else {text(10,215,"上一页");text(84,215,"访问码");text(157,215,"下一页");}
+  else {text(10,215,uiText("上一页","Prev"));text(84,215,uiText("访问码","PIN"));text(157,215,uiText("下一页","Next"));}
  }else if(state==TOOLS){
   text(10,40,files[book]);
-  String actions[]={"返回正文","返回目录","添加书签",mark.markNum?String("书签 ")+mark.markNum:"暂无书签","跳转页码",zoom==1?"放大字号":"标准字号"};
+  String actions[]={uiText("返回正文","Resume"),uiText("返回目录","Files"),uiText("添加书签","Bookmark"),mark.markNum?String(uiText("书签 ","Page "))+mark.markNum:uiText("暂无书签","No bookmark"),uiText("跳转页码","Go to page"),zoom==1?uiText("放大字号","Large text"):uiText("标准字号","Normal text")};
   for(int k=0;k<6;k++)btn(9+(k%2)*154,67+(k/2)*47,146,43,actions[k]);
-  text(12,216,msg.length()?msg:String("第 ")+mark.num+" 页 "+(enc==0?"UTF-8":enc==1?"GB2312":"UTF-16"),222);
+  text(12,216,msg.length()?msg:String(uiText("第 ","Page "))+mark.num+uiText(" 页 ","  ")+(enc==0?"UTF-8":enc==1?"GB2312":"UTF-16"),222);
  }else{
-  text(14,41,msg.length()?msg:state==JUMP?"输入页码":state==LOGIN?"输入访问码":state==CREATE?"设置访问码":"再次输入");
+  text(14,41,msg.length()?msg:state==JUMP?uiText("输入页码","Page number"):state==LOGIN?uiText("输入访问码","Enter PIN"):state==CREATE?uiText("设置访问码","Set PIN"):uiText("再次输入","Repeat PIN"));
   String dots;for(int j=0;j<input.length();j++)dots+="* ";
   text(205,41,state==JUMP?input:dots);
-  for(int i=0;i<12;i++)btn(9+(i%3)*102,65+i/3*35,97,32,i==9?"删除":i==10?"0":i==11?"确认":String(i+1));
+  for(int i=0;i<12;i++)btn(9+(i%3)*102,65+i/3*35,97,32,i==9?uiText("删除","Delete"):i==10?"0":i==11?uiText("确认","OK"):String(i+1));
  }
 }
 void pin(){
  if(state==CREATE){first=input;input="";change(CONFIRM);return;}
- if(state==CONFIRM&&input!=first){first=input="";change(CREATE,"不一致，重新设置");return;}
+ if(state==CONFIRM&&input!=first){first=input="";change(CREATE,uiText("不一致，重新设置","Mismatch. Try again."));return;}
  uint8_t token[48]={},hash[32]={},material[20]={};
  if(state==LOGIN){
   if(settings.getBytes("pin10",token,48)!=48){exitToMenu();return;}
@@ -293,13 +293,13 @@ void pin(){
  mbedtls_sha256_ret(material,20,hash,0);
  first=input="";
  if(state==LOGIN&&memcmp(hash,token+16,32)){
-  if(++failures>=5){blockUntil=millis()+30000;failures=0;change(LOGIN,"请稍后再试");}
-  else change(LOGIN,"访问码错误");
+  if(++failures>=5){blockUntil=millis()+30000;failures=0;change(LOGIN,uiText("请稍后再试","Try again later"));}
+  else change(LOGIN,uiText("访问码错误","Wrong PIN"));
   return;
  }
  if(state==CONFIRM){
   memcpy(token+16,hash,32);
-  if(settings.putBytes("pin10",token,48)!=48){change(ASK,"保存失败");return;}
+  if(settings.putBytes("pin10",token,48)!=48){change(ASK,uiText("保存失败","Save failed"));return;}
  }
  failures=0;mount();
 }
@@ -311,7 +311,7 @@ void turn(bool forward){
 void click(int x,int y){
  usedAt=millis();dirty=true;nextDraw=0;
  if(state==ASK&&y>=150&&y<201){
-  if(x<160){uint8_t off=0;if(settings.putBytes("pin10",&off,1)==1)mount();else change(ASK,"保存失败");}
+  if(x<160){uint8_t off=0;if(settings.putBytes("pin10",&off,1)==1)mount();else change(ASK,uiText("保存失败","Save failed"));}
   else change(CREATE);
  }else if(state==EMPTY&&y>=150&&y<201){
   mount();
@@ -333,12 +333,12 @@ void click(int x,int y){
   int k=2*((y-64)/47)+(x>=160);
   if(k==0)change(READ);
   if(k==1){file.close();change(LIST);}
-  if(k==2){mark.bookmark=mark.pos;mark.markNum=mark.num;msg="书签已保存";save();}
+  if(k==2){mark.bookmark=mark.pos;mark.markNum=mark.num;msg=uiText("书签已保存","Bookmark saved");save();}
   if(k==3&&mark.markNum){mark.pos=mark.bookmark;mark.num=mark.markNum;change(READ);save();}
   if(k==4){input="";change(JUMP);}
   if(k==5){zoom=3-zoom;resetIndex();change(READ);save();}
  }else if((state==LOGIN||state==CREATE||state==CONFIRM||state==JUMP)&&y>=64&&x>=5&&x<315){
-  if(state==LOGIN&&blockUntil&&int32_t(blockUntil-millis())>0){msg="请稍后再试";return;}
+  if(state==LOGIN&&blockUntil&&int32_t(blockUntil-millis())>0){msg=uiText("请稍后再试","Try again later");return;}
   int k=(y-64)/35*3+(x-5)/103;
   if(y>=204||k>=12)return;
   msg="";
@@ -346,7 +346,7 @@ void click(int x,int y){
   else if(k==11){
    if(state==JUMP){int n=input.toInt();if(n>0){change(READ);go(n);}}
    else if(input.length()==4)pin();
-   else msg="请输入四位数字";
+   else msg=uiText("请输入四位数字","Enter four digits");
   }else if(input.length()<(state==JUMP?6:4))input+=String((k+1)%11);
  }
 }

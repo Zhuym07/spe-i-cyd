@@ -46,5 +46,17 @@ await page.click('#cancel');
 assert.deepEqual(await page.evaluate(()=>window.writes),[65536,0]);
 await page.route('**/spf-i-v18.bin',r=>r.fulfill({body:'corrupt'}));await press();
 assert.match(await page.locator('output').textContent(),/校验失败/);
+await page.unroute('**/spf-i-v18.bin');
+await page.goto('https://test.invalid/?lang=en');
+await press();
+assert.equal(await page.innerText('#connect'),'Confirm upgrade');
+assert(await page.isDisabled('#language'));
+await press();
+await page.check('[value=full]');
+await press();
+assert.match(await page.innerText('#connect'),/overwrite/);
+await press();
+assert.deepEqual(await page.evaluate(()=>window.writes),[65536,0]);
+assert(await page.isEnabled('#language'));
 console.log('wrong chip, partition mismatch, cancel, upgrade, install, corrupt image OK');
 }finally{await browser.close()}

@@ -119,7 +119,10 @@ void rect(int x,int y,int w,int h,int c=1){
 }
 void restart();
 #include "idle.h"
+bool englishUI=false;
+inline const char* uiText(const char* zh,const char* en){return englishUI?en:zh;}
 #include "reader.h"
+#include "english.h"
 namespace D1 {bool exclusive();}
 #include "speaker.h"
 #include "d1.h"
@@ -177,6 +180,7 @@ void drawCalibration(){
   int pair=bits[i/4]>>(6-2*(i%4));
   pixels[i]=((pair>>1)&1)|((pair&1)<<4);
  }
+ EnglishUI::calibration(n);
  for(int i=0;i<5;i++)rect(116+18*i,87,i<=step?14:10,i<=step?5:2);
  Point p=targets[step];
  rect(p.x-16,p.y-1,33,3);rect(p.x-1,p.y-16,3,33);
@@ -184,7 +188,7 @@ void drawCalibration(){
 }
 void backKey(){
  rect(224,210,88,28);
- Shelf::text(262,216,"返回",308,0);
+ Shelf::text(262,216,uiText("返回","Back"),308,0);
  rect(238,223,16,2,0);rect(252,217,2,7,0);
  for(int i=0;i<6;i++)rect(237+i,223-i,2,2,0),rect(237+i,223+i,2,2,0);
 }
@@ -201,10 +205,10 @@ void drawUI(){
  if(screen==FIELD_TOOLS){D1::sheet(0);backKey();return;}
  if(screen==PRINT_D1){D1::draw();if(!D1::busy()&&D1::mode!=D1::SizePanel)backKey();return;}
  if(screen==ABOUT){About::draw();backKey();return;}
- if(screen==BT_MENU){if(D1::exclusive()){memset(pixels,0,sizeof pixels);Shelf::title("蓝牙音箱","A2DP");Shelf::text(12,72,"打印蓝牙正在使用");Shelf::btn(12,121,296,48,"重启后可切换到音箱");}else Speaker::draw();backKey();return;}
+ if(screen==BT_MENU){if(D1::exclusive()){memset(pixels,0,sizeof pixels);Shelf::title(uiText("蓝牙音箱","BT speaker"),"A2DP");Shelf::text(12,72,uiText("打印蓝牙正在使用","Printer is using Bluetooth."));Shelf::btn(12,121,296,48,uiText("重启后可切换到音箱","Restart to switch to speaker"));}else Speaker::draw();backKey();return;}
  if(screen==CAL){drawCalibration();return;}
  if(screen==IDLE){idleScene();return;}
- if(screen==INBOX){Shelf::draw();if(Shelf::state==Shelf::READ){rect(155,205,75,34,0);Shelf::btn(158,207,64,31,"打印");}backKey();return;}
+ if(screen==INBOX){Shelf::draw();if(Shelf::state==Shelf::READ){rect(155,205,75,34,0);Shelf::btn(158,207,64,31,uiText("打印","Print"));}backKey();return;}
  int page=screen==MENU?0:screen==ARCHIVE?1:screen==SCAN?2:screen==IDCARD?3:screen==OPTIONS?4+muted:6;
  if(screen==LCD_MENU)page=11;
  if(screen==ARCHIVE && continuous)page=12;
@@ -214,6 +218,8 @@ void drawUI(){
   pixels[i]=((pair>>1)&1)|((pair&1)<<4);
  }
  uint32_t t=millis()-uiTime;
+ if(englishUI)EnglishUI::page(page);
+ if(screen==MENU||screen==OPTIONS)EnglishUI::switchLabel();
  if(screen==SCAN)monitor();
 
  backKey();
@@ -228,7 +234,7 @@ void drawUI(){
  }
  if(screen==OPTIONS){
   About::menu();
-  rect(54,40,256,29,0);Shelf::text(58,47,muted?"提示音 关":"提示音 开",156);Shelf::btn(159,40,147,29,Speaker::active()?"蓝牙已连接":"蓝牙音箱");
+  rect(54,40,256,29,0);Shelf::text(58,47,muted?uiText("提示音 关","Sound off"):uiText("提示音 开","Sound on"),156);Shelf::btn(159,40,147,29,Speaker::active()?uiText("蓝牙已连接","BT connected"):uiText("蓝牙音箱","BT speaker"));
   rect(220,84,24,12);rect(222,86,20,8,0);rect(surprises?234:223,87,8,6);
  }
 }
@@ -258,6 +264,9 @@ void click(Point p){
    else if(y>=100 && y<158)setDisplay(brightness,level);
   }
   return;
+ }
+ if((screen==MENU||screen==OPTIONS)&&x>=206&&y<39){
+  englishUI=!englishUI;settings.putBool("uiEn",englishUI);nextDraw=0;return;
  }
  if(screen==OPTIONS && y>=205){
   if(x>=About::left && x<About::right)enter(ABOUT);
@@ -617,7 +626,7 @@ void setup(){
  pinMode(0,INPUT_PULLUP);pinMode(36,INPUT);
  pinMode(BL,OUTPUT);digitalWrite(BL,LOW);
  pinMode(DC,OUTPUT);pinMode(CS,OUTPUT);digitalWrite(CS,HIGH);
- settings.begin("spe1v4",false);mode=settings.getUChar("mode",0)&7;
+ settings.begin("spe1v4",false);englishUI=settings.getBool("uiEn",false);mode=settings.getUChar("mode",0)&7;
  preset=settings.getUChar("lcdPreset",AUTO_LCD);
  if(preset>=PANEL_COUNT)preset=AUTO_LCD;
  classic=preferred=settings.getBool("classic",true);

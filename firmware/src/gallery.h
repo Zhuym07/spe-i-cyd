@@ -76,9 +76,9 @@ void closeGrid(){free(thumbs);thumbs=nullptr;}
 void grid(bool write){
  saving=write;info="";closeGrid();selected=-1;
  thumbs=(Thumb*)calloc(8,sizeof(Thumb));
- if(!thumbs){mode=Result;status("内存不足");return;}
+ if(!thumbs){mode=Result;status(uiText("内存不足","Low memory"));return;}
  bool available=mount(write);
- if(!available&&write){closeGrid();mode=Result;status("机内存储不可用");return;}
+ if(!available&&write){closeGrid();mode=Result;status(uiText("机内存储不可用","Storage unavailable"));return;}
  for(int i=0;i<8;i++){
   uint32_t a=available?read(i,0):0,b=available?read(i,1):0;
   slots[i]={max(a,b),int(b>a)};
@@ -88,7 +88,7 @@ void grid(bool write){
 }
 void draw(){
  using Shelf::text;
- memset(pixels,0,sizeof pixels);Shelf::title(saving?"选择保存位置":"画廊","GALLERY");
+ memset(pixels,0,sizeof pixels);Shelf::title(saving?uiText("选择保存位置","Save to slot"):uiText("画廊","Gallery"),"GALLERY");
  int count=0;
  for(int k=0;k<8;k++){
   int x=7+77*(k%4),y=36+84*(k/4);
@@ -99,11 +99,11 @@ void draw(){
    for(int j=0;j<64;j++)for(int i=0;i<48;i++)if(thumbs[k][j][i/8]&(128>>(i%8)))rect(x+14+i,y+12+j,1,1);
   }else{rect(x+30,y+41,13,1,4);rect(x+36,y+35,1,13,4);}
  }
- text(12,215,info.length()?info:String(count)+" / 8   "+(saving?"选择画位":"点选作品"),217);
+ text(12,215,info.length()?info:String(count)+" / 8   "+(saving?uiText("选择画位","Choose slot"):uiText("点选作品","Open drawing")),217);
 }
 void storeAt(int i){
  bool ok=save(i,slots[i]);closeGrid();mode=Proof;
- info=ok?String("已保存  #")+String(i+1):"保存失败";nextDraw=0;
+ info=ok?String(uiText("已保存  #","Saved #"))+String(i+1):uiText("保存失败","Save failed");nextDraw=0;
 }
 void pick(int x,int y){
  if(y<36||y>=204||x<7||x>=315)return;
@@ -113,9 +113,9 @@ void pick(int x,int y){
   if(slots[i].gen)mode=ReplaceArt;else storeAt(i);
  }else if(slots[i].gen){
   closeGrid();kind=4;
-  if(!newPad()||!read(i,slots[i].copy,true)){leavePad();mode=Result;status("读取失败");return;}
-  info=String("作品  #")+String(i+1);mode=Proof;
- }else info="空画位";
+  if(!newPad()||!read(i,slots[i].copy,true)){leavePad();mode=Result;status(uiText("读取失败","Read failed"));return;}
+  info=String(uiText("作品  #","Drawing #"))+String(i+1);mode=Proof;
+ }else info=uiText("空画位","Empty slot");
  nextDraw=0;
 }
 void put32(uint8_t *dest,uint32_t v){memcpy(dest,&v,4);}
@@ -133,9 +133,9 @@ bool writeBMP(File &f){
  return true;
 }
 void exportCard(){
- info="未检测到 TF 卡";
+ info=uiText("未检测到 TF 卡","No card");
  if(!hasInk||Shelf::mounted||!SD.begin(5,SPI,8000000,"/sd",4,false))return;
- info="TF 写入失败";
+ info=uiText("TF 写入失败","Card write failed");
  if(SD.exists("/SKETCH")||SD.mkdir("/SKETCH")){
   char name[30];
   for(int i=1;i<10000;i++){

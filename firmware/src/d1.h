@@ -13,6 +13,7 @@ namespace D1 {
 void sheet(int index){
  const uint8_t* buf=tiles[index];
  for(int i=0;i<38400;i++){int q=buf[i/4]>>(6-2*(i%4));pixels[i]=((q>>1)&1)|((q&1)<<4);}
+ if(englishUI)EnglishUI::tools(index);
 }
 enum Mode {Menu,Choose,Config,Phone,Preview,Running,Result,Found,Sign,Proof,Wipe,Discard,SizePanel,PadHome,GalleryGrid,ReplaceArt};
 Mode mode=Menu;
@@ -364,9 +365,9 @@ void setClock(uint32_t epoch){
  if(epoch>1700000000&&epoch<2147483647){timeval tv={(time_t)epoch,0};settimeofday(&tv,nullptr);}
 }
 void phone(){
- if(!own&&btStarted()){mode=Result;status("请重启后先开手机投稿");return;}
+ if(!own&&btStarted()){mode=Result;status(uiText("请重启后先开手机投稿","Restart, then open phone upload"));return;}
  pwd=String(10000000+esp_random()%90000000);
- if(!WiFi.mode(WIFI_AP)||!WiFi.softAP("SPF-I-PRINT",pwd.c_str(),1,false,1)){mode=Result;status("热点开启失败");return;}
+ if(!WiFi.mode(WIFI_AP)||!WiFi.softAP("SPF-I-PRINT",pwd.c_str(),1,false,1)){mode=Result;status(uiText("热点开启失败","Hotspot failed"));return;}
  static bool registered=false;
  if(!registered){
  web.on("/",HTTP_GET,[](){
@@ -389,10 +390,10 @@ void done(String s,bool ok=false){
 }
 void beginJob(bool check=false,bool search=false){
  stopAP();discover=search;testOnly=check;batch=tries=feeds=0;lost=blocked=sending=ack=false;
- if(!known()&&!search){mode=Config;status("请搜索并选择打印机");return;}
+ if(!known()&&!search){mode=Config;status(uiText("请搜索并选择打印机","Find and select a printer"));return;}
  wide=false;reported[0]=0;modelReady=false;
- if(!own&&btStarted()){done("请重启后开启打印");return;}
- if(handle){mode=Result;status("正在断开，请稍后重试");return;}
+ if(!own&&btStarted()){done(uiText("请重启后开启打印","Restart to print"));return;}
+ if(handle){mode=Result;status(uiText("正在断开，请稍后重试","Disconnecting. Try again later."));return;}
  bands=sketch?(sketchRows()+110)/20:hasInk?58:54;mode=Running;used=phase=0;strong=-127;memset(values,0,sizeof values);
  if(!check&&!search){
   time_t t=time(nullptr);char buf[48];
@@ -401,7 +402,7 @@ void beginJob(bool check=false,bool search=false){
   stamp=buf;
   if(kind==1){
    status("Wi-Fi sampling");
-   if(!WiFi.mode(WIFI_STA)){done("无线采样失败");return;}
+   if(!WiFi.mode(WIFI_STA)){done(uiText("无线采样失败","Radio scan failed"));return;}
    int n=WiFi.scanNetworks(false,true,true,160);
    for(int i=0;i<n;i++){int j=WiFi.channel(i)-1,v=WiFi.RSSI(i);if(j<0||j>=14)continue;
     if(!values[j])used++;
@@ -409,61 +410,61 @@ void beginJob(bool check=false,bool search=false){
     strong=max(strong,v);phase=(phase+(j+1)*abs(v))%180;}
    WiFi.scanDelete();WiFi.mode(WIFI_OFF);
    Serial.printf("D1 sample=%d channels=%d peak=%d phase=%d\n",n,used,strong,phase);
-   if(n<0){done("采样失败，请重启重试");return;}
+   if(n<0){done(uiText("采样失败，请重启重试","Scan failed. Restart."));return;}
   }
  }
- if(!startBT()){done("蓝牙启动失败，请重启");return;}
+ if(!startBT()){done(uiText("蓝牙启动失败，请重启","Bluetooth failed. Restart."));return;}
  stage=Radio;status("BT init");deadline=millis()+9000;due=0;
 }
 void link(){
  stage=Link;status("Pair "+deviceLabel());deadline=millis()+21000;
- if(esp_spp_start_discovery(addr))done("无法连接 D1");
+ if(esp_spp_start_discovery(addr))done(uiText("无法连接 D1","Cannot connect to D1"));
 }
 void advance(){
  uint32_t now=millis();
- if(lost){done("连接中断，请检查 D1");return;}
- if(int32_t(now-deadline)>=0){done("超时，请检查 D1 和纸张");return;}
+ if(lost){done(uiText("连接中断，请检查 D1","Lost connection. Check D1."));return;}
+ if(int32_t(now-deadline)>=0){done(uiText("超时，请检查 D1 和纸张","Timeout. Check D1 and paper."));return;}
  if(sending||blocked||int32_t(now-due)<0)return;
  switch(stage){
  case Radio:if(ready){
    if(discover||(!testOnly&&kind==0)){
     ended=false;count=0;stage=Inquiry;deadline=now+14000;status("BT scan");
-    if(esp_bt_gap_start_discovery(ESP_BT_INQ_MODE_GENERAL_INQUIRY,4,0))done("搜索失败");
+    if(esp_bt_gap_start_discovery(ESP_BT_INQ_MODE_GENERAL_INQUIRY,4,0))done(uiText("搜索失败","Search failed"));
    }else link();
   }break;
  case Inquiry:if(ended){
-   Serial.printf("D1 found %d match=%d\n",int(count),int(std::any_of(devices,devices+int(count),[](uint8_t *p){return !memcmp(p,addr,6);})));if(discover){stage=Idle;mode=Found;offset=0;status("请选择打印机");return;}
+   Serial.printf("D1 found %d match=%d\n",int(count),int(std::any_of(devices,devices+int(count),[](uint8_t *p){return !memcmp(p,addr,6);})));if(discover){stage=Idle;mode=Found;offset=0;status(uiText("请选择打印机","Select a printer"));return;}
    for(int i=0;i<count;i++)if(db[i]!=-127){values[used++]=db[i];strong=max(strong,int(db[i]));}
    link();
   }break;
  case Link:if(handle){if(!peer[0])esp_bt_gap_read_remote_name(addr);stage=Settle;due=now+1100;deadline=now+10000;status("SPP connected");}break;
- case Settle:if(!send(4,1)){done("握手发送失败");return;}tries++;stage=Hello;due=now+350;started=now;break;
+ case Settle:if(!send(4,1)){done(uiText("握手发送失败","Handshake failed"));return;}tries++;stage=Hello;due=now+350;started=now;break;
  case Hello:if(ack){
    stage=Model;started=now;
-   if(!legacy&&!send(6,1)){done("型号查询失败");return;}
-  }else if(now-started>2200){if(tries<2)stage=Settle;else done("打印机无应答");}break;
+   if(!legacy&&!send(6,1)){done(uiText("型号查询失败","Model query failed"));return;}
+  }else if(now-started>2200){if(tries<2)stage=Settle;else done(uiText("打印机无应答","Printer did not respond"));}break;
  case Model:{
    if(!legacy&&!modelReady&&now-started<1300)break;
    int autoId=legacy?1:detect(reported);
    if(!autoId&&!reported[0])autoId=detect(peer);
-   if(profile&&autoId&&profile!=autoId){done("机型与点宽不符");return;}
-   if(!profile&&!autoId){done("未知型号，请手动选点宽");return;}
+   if(profile&&autoId&&profile!=autoId){done(uiText("机型与点宽不符","Wrong print width"));return;}
+   if(!profile&&!autoId){done(uiText("未知型号，请手动选点宽","Unknown model. Set width manually."));return;}
    wide=(profile?profile:autoId)==2;
    if(wide)bands=(bands*20+7)/8;
    settings.putBytes("d1peer",addr,6);
    settings.putString("prName",peer);settings.putUChar("prDots",profile);settings.putBool("oldD1",legacy);
    if(testOnly){done(deviceLabel()+(wide?" / 576 OK":" / 384 OK"),true);return;}
    seq=settings.getUInt("d1serial",0)+1;
-   if(!settings.putUInt("d1serial",seq)){done("编号保存失败");return;}
+   if(!settings.putUInt("d1serial",seq)){done(uiText("编号保存失败","Could not save number"));return;}
    Serial.printf("D1 job %u kind %d\n",seq,kind);
-   stage=Feed;if(!send(26,wide?15:10)){done("走纸失败");return;}due=now+500;deadline=now+65000;status("Pre-feed");
+   stage=Feed;if(!send(26,wide?15:10)){done(uiText("走纸失败","Paper feed failed"));return;}due=now+500;deadline=now+65000;status("Pre-feed");
   }break;
  case Feed:if(feeds){stage=Lines;status("Printing");}break;
- case Lines:if(wide)wideBand();else raster();if(!send(0,batch)){done("图像发送失败");return;}
+ case Lines:if(wide)wideBand();else raster();if(!send(0,batch)){done(uiText("图像发送失败","Image transfer failed"));return;}
   // RFCOMM write completion does not mean the thermal mechanism has caught up.
   due=millis()+210;if(++batch==bands){stage=Tear;due+=1100;}break;
- case Tear:if(!send(26,wide?204:136)){done("尾部走纸失败");return;}stage=Finish;due=now+500;break;
- case Finish:if(feeds>=2)done("已发送  /  #"+String(seq),true);break;
+ case Tear:if(!send(26,wide?204:136)){done(uiText("尾部走纸失败","Final feed failed"));return;}stage=Finish;due=now+500;break;
+ case Finish:if(feeds>=2)done(uiText("已发送  /  #","Sent  /  #")+String(seq),true);break;
  default:break;
  }
 }
@@ -506,7 +507,7 @@ void tap(int x,int y){
   kind=r==0?1:r==1?2:r==2?0:3;mode=Choose;
  }else if(mode==PadHome&&y>=42&&y<=199){
   if(x>=160)Gallery::grid(false);
-  else if(!newPad()){mode=Result;status("内存不足，请重启");}
+  else if(!newPad()){mode=Result;status(uiText("内存不足，请重启","Low memory. Restart."));}
  }else if(mode==GalleryGrid){
   Gallery::pick(x,y);
  }else if(mode==ReplaceArt&&y>=117&&y<=185){
@@ -515,7 +516,7 @@ void tap(int x,int y){
   if(y>=76&&y<127){if(kind==3){Shelf::launch();return;}mode=Preview;}
   else if(y>=139&&y<=199)phone();
  }else if(mode==Preview&&y>=158&&y<=201){
-  if(x<140){stopAP();if(!prepareInk()||!prepareUndo()){mode=Result;status("内存不足");return;}mode=Sign;px=py=-1;}else if(x>=148)beginJob();
+  if(x<140){stopAP();if(!prepareInk()||!prepareUndo()){mode=Result;status(uiText("内存不足","Low memory"));return;}mode=Sign;px=py=-1;}else if(x>=148)beginJob();
  }else if(mode==Sign){
   if(y<24){
    if(x>=273)variablePen=!variablePen;
@@ -544,7 +545,7 @@ void tap(int x,int y){
   if(x>=148&&y>=44&&y<94)Gallery::grid(true);
   else if(x>=148&&y>=96&&y<146)Gallery::exportCard();
   else if(x>=148&&y>=148&&y<201){
-   if(!known()){mode=Result;status("请先在设置中配对");}else beginJob();
+   if(!known()){mode=Result;status(uiText("请先在设置中配对","Pair in settings first"));}else beginJob();
   }
  }else if((mode==Wipe||mode==Discard)&&y>=117&&y<=185){
   if(x<160)mode=Sign;
@@ -572,29 +573,29 @@ void draw(){
   btn(10,45,146,152,"");btn(164,45,146,152,"");
   rect(81,72,4,40);rect(63,90,40,4);
   for(int k=0;k<4;k++){int x=215+25*(k%2),y=71+23*(k/2);rect(x,y,20,18);rect(x+2,y+2,16,14,0);}
-  text(67,132,"新建");text(221,132,"画廊");
-  text(71,160,"NEW");text(209,160,"GALLERY");text(12,215,"涂鸦  /  SKETCH");
+  text(67,132,uiText("新建","New"));text(221,132,uiText("画廊","Gallery"));
+  if(!englishUI){text(71,160,"NEW");text(209,160,"GALLERY");}text(12,215,uiText("涂鸦  /  SKETCH","Sketch pad"));
  }else if(mode==GalleryGrid){Gallery::draw();
  }else if(mode==ReplaceArt){
-  text(26,66,"覆盖作品  #"+String(Gallery::selected+1)+" ？");
-  btn(10,117,144,68,"取消");btn(166,117,144,68,"覆盖");
+  text(26,66,uiText("覆盖作品  #","Overwrite drawing #")+String(Gallery::selected+1)+uiText(" ？","?"));
+  btn(10,117,144,68,uiText("取消","Cancel"));btn(166,117,144,68,uiText("覆盖","Overwrite"));
  }else if(mode==Choose){
-  text(15,46,names[kind]);btn(12,76,295,51,kind==3?"收件箱  /  选页打印":"本机生成");
-  btn(12,139,295,54,"手机投稿  /  Wi-Fi");
+  text(15,46,names[kind]);btn(12,76,295,51,kind==3?uiText("收件箱  /  选页打印","Inbox / Print a page"):uiText("本机生成","Generate here"));
+  btn(12,139,295,54,uiText("手机投稿  /  Wi-Fi","Phone upload / Wi-Fi"));
  }else if(mode==Phone){
   text(12,45,"Wi-Fi   SPF-I-PRINT");text(12,79,"PASS    "+pwd);text(12,114,"http://192.168.4.1");
-  text(12,157,"手机连接后打开网址");text(12,182,"五分钟后自动关闭");
+  text(12,157,uiText("手机连接后打开网址","Open this URL on your phone."));text(12,182,uiText("五分钟后自动关闭","Closes after five minutes."));
  }else if(mode==Config){
-  text(14,40,known()?deviceLabel():"请先搜索打印机");if(known())text(14,60,mac(addr));
-  btn(12,81,293,40,"搜索蓝牙打印机");btn(12,125,293,39,"配对测试  /  不走纸");
-  btn(12,167,176,36,profile==0?"点宽  /  AUTO":profile==1?"点宽  /  384":"点宽  /  576");btn(194,167,111,36,"重启");
+  text(14,40,known()?deviceLabel():uiText("请先搜索打印机","Search for a printer first"));if(known())text(14,60,mac(addr));
+  btn(12,81,293,40,uiText("搜索蓝牙打印机","Find Bluetooth printers"));btn(12,125,293,39,uiText("配对测试  /  不走纸","Test pairing / No paper feed"));
+  btn(12,167,176,36,profile==0?uiText("点宽  /  AUTO","Width / AUTO"):profile==1?uiText("点宽  /  384","Width / 384"):uiText("点宽  /  576","Width / 576"));btn(194,167,111,36,uiText("重启","Restart"));
  }else if(mode==Found){
-  if(!count)text(12,80,"未找到设备");
+  if(!count)text(12,80,uiText("未找到设备","No devices found"));
   for(int i=offset;i<min(int(count),offset+4);i++){
-   int y=41+40*(i-offset);text(15,y,devNames[i][0]?devNames[i]:"未提供名称");
+   int y=41+40*(i-offset);text(15,y,devNames[i][0]?devNames[i]:uiText("未提供名称","Unnamed"));
    text(15,y+18,mac(devices[i]),220,3);if(db[i]!=-127)text(232,y+18,String(db[i])+" dBm");rect(12,y+36,296,1,3);
   }
-  text(12,214,"下一页");
+  text(12,214,uiText("下一页","Next"));
  }else if(mode==Sign){
   memset(pixels,0,sizeof pixels);paintBar();
   rect(5,23,310,166);rect(6,24,308,164,0);
@@ -607,11 +608,11 @@ void draw(){
     rect(xx-1,206,3,19,c);
     for(int k=0;k<=8;k++)rect(xx-k,214+dir*(9-k),2*k+1,2,c);
    }
-   btn(91,194,46,43,"清空");
-   rect(141,194,76,43);text(173,207,"完成",216,0);
+   btn(91,194,46,43,uiText("清空","Clear"));
+   rect(141,194,76,43);text(englishUI?166:173,207,uiText("完成","Done"),216,0);
    for(int i=0;i<6;i++)rect(149+i,214+i,3,3,0);
    for(int i=0;i<13;i++)rect(154+i,219-i,3,3,0);
-  }else{btn(9,195,92,42,"清空");btn(111,195,103,42,"完成");}
+  }else{btn(9,195,92,42,uiText("清空","Clear"));btn(111,195,103,42,uiText("完成","Done"));}
  }else if(mode==SizePanel){
   memset(pixels,0,sizeof pixels);sizePanel();
  }else if(mode==Proof){
@@ -623,21 +624,21 @@ void draw(){
    for(int j=y;j<min(extent,y+step);j++)for(int i=x;i<min(304,x+step);i++){sum+=pageDot(i,j);area++;}
    if(sum)rect(75-w/2+x/step,49+y/step,1,1,sum*8>=7*area?1:sum*8>=5*area?2:sum*8>=3*area?3:5);
   }
-  btn(148,44,157,48,"保存到画廊");btn(148,96,157,48,"导出到 TF 卡");
-  btn(148,148,157,50,"确认打印");
-  text(12,215,Gallery::info.length()?Gallery::info:"返回继续画",218);
+  btn(148,44,157,48,uiText("保存到画廊","Save to gallery"));btn(148,96,157,48,uiText("导出到 TF 卡","Export to card"));
+  btn(148,148,157,50,uiText("确认打印","Print"));
+  text(12,215,Gallery::info.length()?Gallery::info:uiText("返回继续画","Back to canvas"),218);
  }else if(mode==Wipe||mode==Discard){
-  text(28,65,mode==Wipe?"清空整张画布？":"退出并丢弃画布？");
-  btn(10,117,144,68,"继续画");btn(166,117,144,68,"确认");
+  text(28,65,mode==Wipe?uiText("清空整张画布？","Clear the canvas?"):uiText("退出并丢弃画布？","Discard drawing and exit?"));
+  btn(10,117,144,68,uiText("继续画","Keep drawing"));btn(166,117,144,68,uiText("确认","Confirm"));
  }else if(mode==Preview){
   text(12,44,String(names[kind])+"   "+guest);text(12,70,kind==3?body:"SPF-I  /  FIELD SUPPLY");
-  if(kind==3){text(12,98,String(body.length())+" bytes");text(12,126,book?"打印当前页":"打印手机来稿");}
+  if(kind==3){text(12,98,String(body.length())+" bytes");text(12,126,book?uiText("打印当前页","Print this page"):uiText("打印手机来稿","Print phone upload"));}
   else text(12,110,kind==1?"Wi-Fi   /   RSSI":kind==0?"Bluetooth   /   RSSI":"Inverted rainfall");
   if(hasInk){
    rect(203,96,106,56,0);
    for(int y=0;y<160;y+=3)for(int x=0;x<304;x+=3){int c=lcdInk(min(303,x+1),min(159,y+1));if(c)rect(205+x/3,97+y/3,1,1,c);}
   }
-  btn(12,158,127,43,hasInk?"修改签名":"签名");btn(148,158,159,43,"确认打印");
+  btn(12,158,127,43,hasInk?uiText("修改签名","Edit signature"):uiText("签名","Sign"));btn(148,158,159,43,uiText("确认打印","Print"));
  }else if(mode==Running){
   int f=(millis()/420)%2;
   auto b=sprites+(10+f)*512;
@@ -646,7 +647,7 @@ void draw(){
   for(int i=0;i<batch;i+=4)rect(191,92+i*85/bands,i%3?80:48,2);
   if(!discover)text(15,181,deviceLabel());
   rect(0,204,320,36,0);text(15,211,note+"  "+String(batch*100/bands)+"%");
- }else{text(15,88,note);text(15,126,deviceLabel());if(sketch)text(15,163,"返回画布可再打印");}
+ }else{text(15,88,note);text(15,126,deviceLabel());if(sketch)text(15,163,uiText("返回画布可再打印","Back to canvas to print again"));}
 }
 void tick(){
  static bool init=false;
