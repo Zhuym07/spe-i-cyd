@@ -4,7 +4,7 @@ namespace About {
 constexpr char project[] = "https://github.com/Zhuym07/spf-i-cyd";
 constexpr char rednote[] = "@奶油水煮玉米粒";
 constexpr char maker[] = "@CkarFly";
-constexpr char version[] = "SPF-I v18.0.0";
+constexpr char version[] = "SPF-I v19.0.0";
 constexpr int left=112, right=216;
 void menu(){
  rect(8,209,212,31,0);
@@ -26,6 +26,6 @@ void draw(){
  Shelf::text(16,136,"GPL-3.0-only  +  7(b) / 7(c)");
  Shelf::text(16,158,uiText("代码可依许可再分发，不提供担保","Redistribution allowed. No warranty."));
  Shelf::text(16,180,uiText("仓库内查阅 LICENSE 和 TERMS.md","See repo LICENSE and TERMS.md"));
- Shelf::text(16,216,uiText("同人项目  ·  非官方","Unofficial fan project"));
+ Shelf::btn(8,208,196,30,uiText("系统更新","System update"));
 }
 }

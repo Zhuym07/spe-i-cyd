@@ -16,16 +16,16 @@
 <meta name="twitter:image" content="https://spf-i.ckar.fly/img/spf-i-og.png">
 <meta name="twitter:image:alt" content="SPF-I 基金会联络器与撑伞的维尔汀像素画">
 <link rel="stylesheet" href="/style.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SPF-I 基金会联络器","alternateName":"SPF-I CYD Communicator","url":"https://spf-i.ckar.fly/","applicationCategory":"UtilitiesApplication","operatingSystem":"ESP32","softwareVersion":"18.0.0","processorRequirements":"ESP32-2432S028R, classic ESP32, 4 MB flash","description":"ESP32 CYD 触屏像素动画、涂鸦画廊、D1 蓝牙打印、TF 卡 TXT 阅读和网页刷写。","downloadUrl":"https://spf-i.ckar.fly/firmware/spf-i-v18.bin","sameAs":"https://github.com/Zhuym07/spf-i-cyd","license":"https://github.com/Zhuym07/spf-i-cyd/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"},"author":{"@type":"Person","name":"Zhuym07","url":"https://github.com/Zhuym07"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SPF-I 基金会联络器","alternateName":"SPF-I CYD Communicator","url":"https://spf-i.ckar.fly/","applicationCategory":"UtilitiesApplication","operatingSystem":"ESP32","softwareVersion":"19.0.0","processorRequirements":"ESP32-2432S028R, classic ESP32, 4 MB flash","description":"ESP32 CYD 触屏像素动画、涂鸦画廊、D1 蓝牙打印、TF 卡 TXT 阅读和网页刷写。","downloadUrl":"https://spf-i.ckar.fly/firmware/spf-i-v19.bin","sameAs":"https://github.com/Zhuym07/spf-i-cyd","license":"https://github.com/Zhuym07/spf-i-cyd/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"},"author":{"@type":"Person","name":"Zhuym07","url":"https://github.com/Zhuym07"}}</script>
 </head><body>
 <header><div class="wrap bar"><a class="brand" href="/"><img width="32" height="32" src="/mark.svg" alt=""> SPF-I</a><nav><a href="#install"><span data-en="Flash">刷写</span></a><a href="#guide"><span data-en="Guide">操作指南</span></a><a href="#faq"><span data-en="FAQ">常见问题</span></a><a href="https://github.com/Zhuym07/spf-i-cyd">GitHub ↗</a><button id="language" type="button" hidden>English</button></nav></div></header>
 <main class="wrap">
 <section class="hero">
-<div><div class="kicker"><b></b> FIELD TERMINAL　/　V18.0.0</div>
+<div><div class="kicker"><b></b> FIELD TERMINAL　/　V19.0.0</div>
 <h1><span data-en="Foundation Communicator">基金会联络器</span></h1>
 <p class="lead"><span data-en="Meet Vertin on a 2.8-inch screen.">让维尔汀住进一块 2.8 英寸的小屏幕。</span><br><span data-en="Watch the Storm or read a few pages on the go.">上电看一场暴雨，等车时翻几页书。</span></p>
 <p class="sub"><span data-en="SPF-I portable communicator · An unofficial Reverse: 1999 fan project">SPF-I 型便携联络装置 · 《重返未来：1999》非官方同人项目</span></p>
-<div class="row"><a class="cta" href="#install"><span data-en="Flash online ↓">网页刷写　↓</span></a><a class="quiet" href="/firmware/spf-i-v18.bin" download><span data-en="Download .bin">下载固件 .bin</span></a></div>
+<div class="row"><a class="cta" href="#install"><span data-en="Flash online ↓">网页刷写　↓</span></a><a class="quiet" href="/firmware/spf-i-v19.bin" download><span data-en="Download .bin">下载固件 .bin</span></a></div>
 </div>
 <div class="showcase">
 <div class="device"><div class="rim"><img id="preview" width="320" height="240" src="/img/Idle.gif" alt="维尔汀互动待机像素动画预览"></div>
@@ -38,14 +38,18 @@
 <ol><li><span data-en="Back up the firmware and close any serial monitors.">先备份原固件，关闭串口监视器。</span></li><li><span data-en="Connect a USB data cable and open this page in desktop Chrome or Edge.">用 USB 数据线连接，在桌面 Chrome 或 Edge 打开本页。</span></li><li><span data-en="Choose a mode, connect and select the serial port. Review the checks before confirming the write.">选择写入方式，点击连接，选中联络器的串口。检测通过后再确认写入。</span></li></ol>
 <p><span data-en="Your browser checks and writes the firmware locally. This page does not read the card or upload device data.">网页使用本地串口，固件校验和写入在浏览器内完成。网页不会读取 TF 卡文件或上传设备数据。</span></p>
 <a href="/firmware/SHA256SUMS"><span data-en="SHA-256 checksums">SHA-256 校验值</span></a>　<a href="https://github.com/Zhuym07/spf-i-cyd#install"><span data-en="Command line ↗">命令行安装 ↗</span></a></div>
-<div class="console"><div class="bar"><strong><span data-en="Firmware V18.0.0">固件 V18.0.0</span></strong><code>ESP32 / 4 MB</code></div>
+<div class="console"><div class="bar"><strong><span data-en="Firmware V19.0.0">固件 V19.0.0</span></strong><code>ESP32 / 4 MB</code></div>
 <label><input type="radio" name="mode" value="upgrade" checked><span data-en="Upgrade SPF-I">升级现有 SPF-I</span></label>
 <label><input type="radio" name="mode" value="full"><span data-en="First install or reset">首次安装或重置</span></label>
-<p id="warning"><span data-en="Checks the partition table and updates only the app. Keeps calibration and PIN. On V10, upgrade and open each book to migrate progress to its original card.">检查分区表后只更新应用。保留校准与 PIN。V10 用户请先升级并逐本打开旧书，将进度迁移到原卡。</span></p>
+<p id="warning"><span data-en="V19 updates the app. Migrating from V18 or LAB rewrites boot and recovery. Export every drawing to TF first. Calibration and PIN are preserved.">V19 升级只写应用。V18 和 LAB 首次迁移会重写引导和恢复区，旧画廊会丢失。请先逐张导出到 TF 卡。升级保留校准和 PIN。</span></p>
 <button class="cta" id="connect" disabled><span data-en="Connect device">连接设备</span></button><button id="cancel" hidden><span data-en="Disconnect">断开连接</span></button>
 <progress max="100" value="0" hidden></progress><output id="status" aria-live="polite"><span data-en="Checking browser support…">正在检查浏览器支持…</span></output>
 <noscript><span data-en="Web flashing requires JavaScript. You can also download the firmware for offline installation.">网页刷写需要 JavaScript，也可下载固件后离线写入。</span></noscript></div></div></section>
 <section id="guide"><div class="label">02　/　FIELD NOTES</div><h2><span data-en="Field guide">随身操作指南</span></h2>
+<details open><summary><span data-en="V19 · Wireless updates and recovery">V19 · 联网更新与救援</span></summary>
+<p><span data-en="Migrate over USB once. On the device, open Settings → About → System update → Wi-Fi. Connect your phone to SPF-I-REC with the on-screen key and visit http://192.168.4.1. Enter a trusted 2.4 GHz network and the device key. The hotspot closes while the device checks for updates. Keep power connected.">首次通过 USB 迁移。打开设置 → 关于 → 系统更新 → 热点更新。手机使用屏幕上的 KEY 连接 SPF-I-REC，访问 http://192.168.4.1，填写可信的 2.4 GHz 网络与设备 KEY。检查更新时热点会关闭，请保持供电。</span></p>
+<p><span data-en="For offline use, place SPFI.UPD at the root of a FAT32 card. For recovery, press BOOT immediately after releasing RESET.">离线更新请把 SPFI.UPD 放在 FAT32 卡根目录。救援时先松开复位键，随即按住 BOOT 约一秒。</span> <a href="/firmware/SPFI.UPD" download>SPFI.UPD ↓</a></p></details>
+
 <div class="notes"><article><h3><span data-en="Playback and standby">动画与待机</span></h3><p><span data-en="Swipe sideways to change films. Tap to hold a scene for photos while ripples, blinking, rising rain or the cursor keep moving. Tap to resume or double-tap to replay. Enable Loop playback under Animations. Hold for 0.85 seconds to leave playback. In standby, tap the hat, tap Vertin or try three quick taps.">左右滑动切换「联络器来电」和「暴雨将至」。播放中单击进入拍照模式，停留在当前场景，保留波纹、眨眼或逆雨和闪烁光标。再点继续，双击重播。在「动画档案」打开「持续模式」可循环播放，播放时长按约 0.85 秒回到动画档案。待机时点礼帽、点人物或连点三次，会看到不同反应。</span></p></article>
 <article><h3><span data-en="Inbox and reading">收件箱与续读</span></h3><p><span data-en="With power off, insert a FAT32 card with UTF-8 TXT files at the root or in ">关机后插入 FAT32 卡，将 UTF-8 TXT 放在根目录或 </span><code>/Books</code><span data-en=". Swipe up and open Inbox. Tap either edge to turn pages or the center for bookmarks, text size and page jumps. Tap Back at bottom right or press and hold.">。上滑进入主菜单，选择收件箱。点两侧翻页，点中间加书签、换字号或跳页。轻点右下角逐级返回，也可长按。</span></p></article>
 <article><h3><span data-en="Touch and sound">触摸与声音</span></h3><p><span data-en="Tap each cross at startup. To recalibrate, hold for three seconds in standby or briefly press BOOT while running. Local audio needs a compatible passive speaker. Switch languages at the top right of the main menu or Settings.">首次开机点四角和中心的十字。待机按住三秒或运行时短按 BOOT 重新校准。听提示音需外接匹配的无源喇叭。 在主菜单或设置右上角切换语言。</span></p></article></div></section>

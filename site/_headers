@@ -11,3 +11,7 @@
   Content-Disposition: attachment
 /app.js
   Cache-Control: no-cache
+
+/firmware/SPFI.UPD
+  Content-Type: application/octet-stream
+  Cache-Control: no-store, no-transform

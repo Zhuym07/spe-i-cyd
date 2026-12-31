@@ -10,8 +10,12 @@ class Transport {async disconnect(){}}
 class ESPLoader {
  async main(){this.chip={CHIP_NAME:window.testChip||'ESP32'};this.IS_STUB=true}
  async detectFlashSize(){return '4MB'}
- async flashMd5sum(addr){return addr===32768?(window.bad?'wrong':manifest.partition):addr?manifest.app:manifest.full}
- async writeFlash(o){window.writes.push(o.fileArray[0].address);o.reportProgress(0,5,10)}
+ async flashMd5sum(addr){return addr===32768?(window.bad?'wrong':window.legacy?'70007348574201233bc0cb17155e9d12':manifest.partition):addr===0x2b0000?manifest.recovery:addr===0xe000?manifest.tail:addr?manifest.app:window.legacy?manifest.head:manifest.full}
+ async writeFlash(o){for(const f of o.fileArray){
+ if(window.legacy&&!(f.address+f.data.length<=0x9000||f.address>=0xe000))throw Error('NVS overlap');
+ if(f.address===65536&&f.data.length!==manifest.appSize)throw Error('App boundaries');
+ window.writes.push(f.address);
+}o.reportProgress(0,5,10)}
  async after(){}
 }
 `;
@@ -33,20 +37,24 @@ assert.deepEqual(await page.evaluate(()=>window.writes),[]);
 await press();await press();await page.check('[value=full]');await press();await press();
 assert.deepEqual(await page.evaluate(()=>window.writes),[65536,0]);
 let failed=0;
-await page.route('**/firmware/v18.json*',r=>{failed++;return r.fulfill({status:404})});
+await page.route('**/firmware/v19.json*',r=>{failed++;return r.fulfill({status:404})});
 await press();
 assert.equal(failed,2);
-assert.match(await page.locator('output').textContent(),/v18.json.*HTTP 404/);
+assert.match(await page.locator('output').textContent(),/v19.json.*HTTP 404/);
 assert.doesNotMatch(await page.locator('output').textContent(),/数据线/);
-await page.unroute('**/firmware/v18.json*');
-await page.route('**/spf-i-v18.bin',r=>r.fulfill({status:503}),{times:1});
+await page.unroute('**/firmware/v19.json*');
+await page.route('**/spf-i-v19.bin',r=>r.fulfill({status:503}),{times:1});
 await press();
 assert.equal(await page.locator('#connect').textContent(),'确认覆盖并安装');
 await page.click('#cancel');
 assert.deepEqual(await page.evaluate(()=>window.writes),[65536,0]);
-await page.route('**/spf-i-v18.bin',r=>r.fulfill({body:'corrupt'}));await press();
+await page.route('**/spf-i-v19.bin',r=>r.fulfill({body:'corrupt'}));await press();
 assert.match(await page.locator('output').textContent(),/校验失败/);
-await page.unroute('**/spf-i-v18.bin');
+await page.unroute('**/spf-i-v19.bin');
+await page.check('[value=upgrade]');
+await page.evaluate(()=>window.legacy=true);await press();
+assert.match(await page.innerText('#connect'),/迁移/);await press();
+assert.deepEqual(await page.evaluate(()=>window.writes),[65536,0,0,57344]);
 await page.goto('https://test.invalid/?lang=en');
 await press();
 assert.equal(await page.innerText('#connect'),'Confirm upgrade');

@@ -17,6 +17,7 @@ jobs:
           node-version: '22'
       - run: pip install platformio==6.1.19 esptool==4.11.0
       - run: pio run -d firmware
+      - run: pio run -d rescue
       - run: python tools/release.py
       - run: npm ci --ignore-scripts && npm run build
       - run: npx playwright install --with-deps chromium

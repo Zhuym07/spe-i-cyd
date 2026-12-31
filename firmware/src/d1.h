@@ -5,7 +5,7 @@
 #include <WebServer.h>
 #include <esp_spp_api.h>
 #include <sys/time.h>
-#include <SPIFFS.h>
+
 #include <esp_partition.h>
 namespace D1 {
 #include "art.h"

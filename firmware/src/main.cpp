@@ -1,5 +1,17 @@
 // GPL-3.0-only. Original SPF-I code by Zhuym07 / CkarFly. See TERMS.md for GPL 7(b), 7(c).
 #include <Arduino.h>
+#include <Preferences.h>
+#include <esp_ota_ops.h>
+bool rescueError=false;
+void startRescue(bool card){
+ auto r=esp_partition_find_first(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_1,"rescue");
+ Preferences prefs;
+ rescueError=true;
+ if(!r||r->address!=0x2b0000||r->size!=0x108000||!prefs.begin("spfOta",false))return;
+ bool ok=prefs.putBool("card",card);
+ prefs.end();
+ if(ok&&esp_ota_set_boot_partition(r)==ESP_OK)ESP.restart();
+}
 #include <atomic>
 #include <SPI.h>
 #include <Preferences.h>
@@ -44,12 +56,12 @@ int pressure(Point* point=nullptr){
 
 
 extern const int8_t sound[] asm("_binary_audio_bin_start");
-SPIClass lcd(HSPI);
+#include "../../shared/display.h"
 Preferences settings;
-constexpr int CS=15,DC=2,BL=21,RED=4;
+
 uint8_t pixels[38400],beam[601];
 uint16_t strip[320*8], ramp[280], colors[8];
-int last=-1,mode;
+int last=-1;
 uint32_t epoch,pausedAt;
 std::atomic<bool> photoMode{false};
 bool pendingTap=false;
@@ -66,19 +78,12 @@ void togglePhoto(uint32_t now){
 }
 
 TaskHandle_t player=nullptr;
-enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP,LCD_MENU,BT_MENU,ABOUT,PRINT_D1,FIELD_TOOLS};
+enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP,LCD_MENU,BT_MENU,ABOUT,PRINT_D1,FIELD_TOOLS,SYSTEM_UPDATE};
 Screen screen=HOME;
 bool muted=false;
 bool preferred=true;
 bool continuous=false, idleEvent=false;
 uint32_t uiTime=0,nextDraw=0,flashUntil=0;
-constexpr uint8_t duties[]={51,102,153,204,255};
-uint8_t brightness=4,greenLevel=0;
-bool pwmReady=false;
-void backlight(bool on){
- if(pwmReady)ledcWrite(0,on?duties[brightness]:0);
- else digitalWrite(BL,on?HIGH:LOW);
-}
 void setDisplay(uint8_t light,uint8_t green){
  if(light==brightness && green==greenLevel)return;
  brightness=light;greenLevel=green;
@@ -194,6 +199,7 @@ void backKey(){
 }
 bool inBackKey(Point p){return p.x>=220 && p.y>=205;}
 void goBack(){
+ if(screen==SYSTEM_UPDATE){enter(ABOUT);return;}
  if(screen==SCAN){enter(FIELD_TOOLS);return;}
  if(screen==PRINT_D1){D1::back();return;}
  if(screen==INBOX)Shelf::back();
@@ -202,6 +208,19 @@ void goBack(){
  else enter(MENU);
 }
 void drawUI(){
+ if(screen==SYSTEM_UPDATE){
+  memset(pixels,0,sizeof pixels);
+  Shelf::title(uiText("系统更新","System update"),"V19");
+  Shelf::text(12,35,"Wi-Fi   SPF-I-REC");
+  Shelf::text(12,57,uiText("恢复页显示密码","Key shown in recovery"));
+  Shelf::text(12,79,"http://192.168.4.1");
+  Shelf::text(12,102,rescueError?uiText("无法启动恢复程序","Recovery unavailable"):uiText("请保持供电，更新时勿关机","Keep power connected"));
+  Shelf::btn(12,131,142,50,uiText("热点更新","Wi-Fi"));
+  Shelf::btn(164,131,144,50,uiText("TF 卡更新","TF card"));
+  Shelf::text(12,211,"/SPFI.UPD");
+  backKey();return;
+ }
+
  if(screen==FIELD_TOOLS){D1::sheet(0);backKey();return;}
  if(screen==PRINT_D1){D1::draw();if(!D1::busy()&&D1::mode!=D1::SizePanel)backKey();return;}
  if(screen==ABOUT){About::draw();backKey();return;}
@@ -250,6 +269,11 @@ void click(Point p){
  }
  if(screen==PRINT_D1&&D1::mode==D1::SizePanel){D1::tap(x,y);return;}
  if(inBackKey(p)){goBack();return;}
+ if(screen==ABOUT&&x>=8&&x<204&&y>=205){rescueError=false;enter(SYSTEM_UPDATE);return;}
+ if(screen==SYSTEM_UPDATE){
+  if(y>=131&&y<181&&((x>=12&&x<154)||(x>=164&&x<308)))startRescue(x>=164);
+  return;
+ }
  if(screen==HOME)return;
  if(screen==FIELD_TOOLS){if(y>=39&&y<204){if(x<160){baseline();enter(SCAN);}else D1::open();}return;}
  if(screen==PRINT_D1){D1::tap(x,y);return;}
@@ -299,107 +323,6 @@ void click(Point p){
   nextDraw=0;
  }
 }
-void cmd(uint8_t c,int arg=-1){
- digitalWrite(DC,LOW);lcd.transfer(c);digitalWrite(DC,HIGH);
- if(arg>=0)lcd.transfer(arg);
-}
-uint32_t probe(uint8_t reg,int n){
- digitalWrite(CS,LOW);cmd(reg);
- lcd.transfer(0);
- uint32_t v=0;
- while(n--)v=(v<<8)|lcd.transfer(0);
- digitalWrite(CS,HIGH);return v;
-}
-void regWrite(uint8_t r,std::initializer_list<uint8_t> data){
- digitalWrite(CS,LOW);cmd(r);
- for(auto b:data)lcd.transfer(b);
- digitalWrite(CS,HIGH);
-}
-void report(){
- Serial.printf("ID04=%06x D3=%06x power=%02x madctl=%02x fmt=%02x\n",
-  probe(4,3),probe(0xd3,3),probe(10,1),probe(11,1),probe(12,1));
-}
-// Manual presets also work on boards with no SDO connection.
-enum PanelPreset : uint8_t { AUTO_LCD, ILI_STD, ST_STD, ILI_ALT, NATIVE_LCD, PANEL_COUNT };
-uint8_t preset=AUTO_LCD;
-bool reverseRows=false;
-constexpr bool stSignature(uint32_t id){
- return (id&0xffff)==0x8552 || (id&0xffff)==0x8585;
-}
-constexpr bool selectST(uint8_t p,uint32_t a,uint32_t b,uint32_t d3){
- return p==ST_STD || (p==AUTO_LCD && (d3&0xffff)!=0x9341 &&
-                      a==b && stSignature(a));
-}
-constexpr bool nativeLayout(uint8_t p,bool nativeGreen,bool swapGreen){
- return p==NATIVE_LCD || (p==AUTO_LCD && nativeGreen && !swapGreen);
-}
-static_assert(!selectST(AUTO_LCD,0xc0d9ff,0x40d9ff,0xffffff),"original CYD");
-static_assert(selectST(AUTO_LCD,0x858552,0x858552,0),"ST ID");
-static_assert(!selectST(AUTO_LCD,0x858552,0x858552,0x9341),"ILI ID");
-static_assert(selectST(ST_STD,0,0,0) && !selectST(ILI_ALT,0xffffff,0xffffff,0xffffff),"blind selection");
-static_assert(nativeLayout(AUTO_LCD,true,false) && !nativeLayout(AUTO_LCD,true,true)
- && !nativeLayout(AUTO_LCD,false,false) && !nativeLayout(AUTO_LCD,false,true),"GRAM layout");
-void window(int w,int h){
- cmd(0x2a);lcd.write16(0);lcd.write16(w-1);
- cmd(0x2b);lcd.write16(0);lcd.write16(h-1);cmd(0x2c);
-}
-bool wide(uint8_t flags){
- regWrite(0x36,{flags});
- digitalWrite(CS,LOW);
- window(320,3);
- for(int i=0;i<640;i++)lcd.write16(i<240?0:i<320?0xf800:0x07e0);
- cmd(0x2b);lcd.write16(1);lcd.write16(2);
- digitalWrite(CS,HIGH);
- uint32_t c=probe(0x2e,3);
- Serial.printf("MADCTL=%02x row1=%06x (green=320)\n",flags,c);
- return (c&0x00c000)==0x00c000 && !(c&0xc000c0);
-}
-void panel(){
- backlight(false);
- lcd.beginTransaction(SPISettings(2000000,MSBFIRST,SPI_MODE0));
- regWrite(1,{});delay(160);
- report();
- uint32_t id=probe(4,3), id2=probe(4,3), d3=probe(0xd3,3);
- bool st=selectST(preset,id,id2,d3);
- Serial.printf("LCD preset=%u ID=%06x/%06x D3=%06x ST=%d\n",preset,id,id2,d3,st);
- if(st){
-  regWrite(0x11,{});delay(150);
-  regWrite(0xb2,{12,12,0,0x33,0x33});
-  regWrite(0xb7,{0x35});regWrite(0xbb,{0x19});
-  regWrite(0xc0,{0x2c});regWrite(0xc2,{1});regWrite(0xc3,{0x12});
-  regWrite(0xc4,{0x20});regWrite(0xc6,{15});regWrite(0xd0,{0xa4,0xa1});
- }else if(preset==ILI_ALT){
-  // Conservative DCS path for 9341V-compatible panels with factory tuning.
-  // Leave factory power, VCOM and gamma values alone.
-  regWrite(0x11,{});delay(180);
-  regWrite(0x13,{});delay(20);
- }else{
-  regWrite(0xef,{3,0x80,2});regWrite(0xcf,{0,0xc1,0x30});
-  regWrite(0xed,{0x64,3,0x12,0x81});regWrite(0xe8,{0x85,0,0x78});
-  regWrite(0xcb,{0x39,0x2c,0,0x34,2});regWrite(0xf7,{0x20});
-  regWrite(0xea,{0,0});regWrite(0xc0,{0x23});regWrite(0xc1,{0x10});
-  regWrite(0xc5,{0x3e,0x28});regWrite(0xc7,{0x86});
-  regWrite(0xb1,{0,0x1b});regWrite(0xb6,{8,0x82,0x27});
-  regWrite(0xf2,{0});regWrite(0x26,{1});
-  regWrite(0x11,{});delay(150);
- }
- digitalWrite(CS,LOW);
- cmd(0x3a,0x55);
- digitalWrite(CS,HIGH);
- bool nativeWide=preset==AUTO_LCD && wide(0);
- bool swappedWide=preset==AUTO_LCD && wide(0x20);
- reverseRows=nativeLayout(preset,nativeWide,swappedWide);
- uint8_t flags=(reverseRows?0xc0:0x20)^(mode&1?0xc0:0)^(mode&4?8:0);
- if(!st && !reverseRows)flags^=8; // BGR glass on standard ILI modules
- Serial.printf("USB right, MADCTL=%02x reverseRows=%d\n",flags,reverseRows);
- digitalWrite(CS,LOW);
- cmd(0x36,flags);
- cmd((bool(mode&2)^st)?0x21:0x20);
- cmd(0x13);cmd(0x29);delay(100);
- digitalWrite(CS,HIGH);
- report();
- lcd.endTransaction();
-}
 uint16_t rgb(int r,int g,int b){
  return ((r&248)<<8)|((g&252)<<3)|(b>>3);
 }
@@ -408,6 +331,7 @@ uint16_t tinted(int r,int g,int b){
  int lift=(g>80?(g-80)*greenLevel/28:0);
  return rgb(r*(100-13*greenLevel)/100,min(255,g+lift),b*(100-17*greenLevel)/100);
 }
+static uint32_t frameCount=0;
 void render(int f){
  if(screen!=HOME)drawUI();
  else {last=f;Film::draw(classic,f);}
@@ -447,6 +371,7 @@ void render(int f){
  }
  digitalWrite(CS,HIGH);
  lcd.endTransaction();
+ ++frameCount;
  static uint32_t next=0;
  if(millis()>=next){
   next=millis()+2000;
@@ -620,30 +545,52 @@ void gestures(){
  }
  if(now-released>460&&!held)pendingTap=false;
 }
+#include <esp_timer.h>
+// Arduino-ESP32 normally confirms before setup. Confirm only after a live UI trial.
+extern "C" bool verifyRollbackLater(){return true;}
+static std::atomic<uint32_t> beat{0};
+static esp_timer_handle_t guard;
+static bool stable=false;
+static uint32_t trialStart=0;
+static void watchTrial(void*){
+ if(uint32_t(millis()-beat.load())>15000)esp_restart();
+}
 void setup(){
+ beat=millis();
+ esp_timer_create_args_t args={};
+ args.callback=watchTrial;args.name="lab-start";
+ ESP_ERROR_CHECK(esp_timer_create(&args,&guard));
+ ESP_ERROR_CHECK(esp_timer_start_periodic(guard,500000));
+
  Serial.begin(115200);delay(200);Serial.println(About::version);
  for(int p:{4,16,17,33,5}){pinMode(p,OUTPUT);digitalWrite(p,HIGH);}
  pinMode(0,INPUT_PULLUP);pinMode(36,INPUT);
  pinMode(BL,OUTPUT);digitalWrite(BL,LOW);
  pinMode(DC,OUTPUT);pinMode(CS,OUTPUT);digitalWrite(CS,HIGH);
- settings.begin("spe1v4",false);englishUI=settings.getBool("uiEn",false);mode=settings.getUChar("mode",0)&7;
- preset=settings.getUChar("lcdPreset",AUTO_LCD);
- if(preset>=PANEL_COUNT)preset=AUTO_LCD;
- classic=preferred=settings.getBool("classic",true);
+ settings.begin("spe1v4",false);englishUI=settings.getBool("uiEn",false);classic=preferred=settings.getBool("classic",true);
  surprises=settings.getBool("events",true);
  continuous=settings.getBool("repeatFilm",false);
  muted=settings.getBool("mute",false);
- uint8_t look=settings.getUChar("lcdLook",4);
- if(look<25){brightness=look%5;greenLevel=look/5;}
- pwmReady=ledcSetup(0,20000,8)>0;
- if(pwmReady){ledcWrite(0,0);ledcAttachPin(BL,0);}
  touch.begin(25,39,32,33);pressure();
- lcd.begin(14,12,13,15);
- panel();
+ initLCD(settings);
  for(int i=-300;i<=300;i++)beam[i+300]=roundf(20.4f*expf(-i*i/529.f));
  Shelf::testLayout();audioInit();loadMap();if(calibrated)restart();else startCal();
 }
 void loop(){
+ if(!stable){
+  beat=millis();
+  if(!trialStart)trialStart=millis();
+  if(millis()-trialStart>=10000&&frameCount>=3){
+   esp_ota_img_states_t state;
+   if(esp_ota_get_state_partition(esp_ota_get_running_partition(),&state)==ESP_OK&&state==ESP_OTA_IMG_PENDING_VERIFY)
+    ESP_ERROR_CHECK(esp_ota_mark_app_valid_cancel_rollback());
+   auto rtc=(volatile uint32_t*)0x50001ff0;
+   rtc[1]=0;rtc[2]=~0U;
+   stable=true;esp_timer_stop(guard);
+   Serial.println("SPFI startup confirmed");
+  }else if(millis()-trialStart>30000)esp_restart();
+ }
+
  Speaker::tick();D1::tick();
  gestures();
  static uint32_t down=0;

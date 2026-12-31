@@ -24,3 +24,7 @@ Copyright © 2026 Zhuym07 / CkarFly · [SPF-I 原项目](https://github.com/Zhuy
 
 固件内嵌票面图案与像素素材。原作标志、名称及其他第三方元素的权利归各自权利人所有，不因程序代码许可而转授。喵喵机与帮帮机名称仅用于说明设备兼容性。
 协议与机型差异参考 [paperang-p2-lib](https://github.com/mdj2812/paperang-p2-lib)、[paperang-cli](https://github.com/wyrtensi/paperang-cli) 和 [paperang-d1](https://github.com/QSMX816/paperang-d1)。
+
+## V19 recovery
+
+The bootloader uses ESP-IDF 5.4.1 under Apache-2.0. See [boot/LICENSE-IDF](boot/LICENSE-IDF) and the SPDX notices. The SPF-I boot override adds GPIO0 recovery selection and RTC startup tracking. Recovery includes public TLS trust certificates and an update verification public key.

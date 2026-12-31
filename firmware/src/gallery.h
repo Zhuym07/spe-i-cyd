@@ -1,30 +1,24 @@
 // SPF-I — Zhuym07 / CkarFly. GPL-3.0-only, see TERMS.md.
-// SPF-I V18. Eight line-art slots, two generations per slot.
+// SPF-I V19. Eight logical slots and a spare page for atomic replacement.
 namespace Gallery {
 struct Header {uint32_t magic,gen,height,sum;};
-constexpr uint32_t magic=0x314B5350;
+constexpr uint32_t magic=0x324B5350;
 struct Slot{uint32_t gen;int copy;};
 Slot slots[8]={};
 using Thumb=uint8_t[64][6];
 Thumb *thumbs=nullptr;
-bool mounted=false,saving=false;
+bool saving=false;
 int selected=-1;
 String info;
-bool mount(bool create){
- if(mounted)return true;
- auto part=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_DATA_SPIFFS,"spiffs");
- if(!part||part->size!=0xe0000||part->address!=0x310000)return false;
- if(SPIFFS.begin(false,"/spiffs",3,"spiffs"))return mounted=true;
- if(!create)return false;
- // Never format a non-empty partition, including an unrecognised filesystem.
- uint32_t b[128];
- for(size_t pos=0;pos<part->size;pos+=sizeof b){
-  if(esp_partition_read(part,pos,b,sizeof b)!=ESP_OK)return false;
-  for(auto v:b)if(v!=0xffffffffu)return false;
- }
- return mounted=SPIFFS.begin(true,"/spiffs",3,"spiffs");
+constexpr int pages=9;
+constexpr size_t stride=0x6000;
+static_assert(640*38+sizeof(Header)<=stride,"sketch capacity");
+static_assert(pages*stride<=0x38000,"sketch partition");
+const esp_partition_t *part=nullptr;
+bool mount(bool){
+ part=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,(esp_partition_subtype_t)0x40,"sketch");
+ return part&&part->address==0x3b8000&&part->size==0x38000;
 }
-String path(int slot,int copy){return String("/sketch-")+slot+"-"+copy+".spf";}
 uint32_t update(uint32_t h,const uint8_t *row){
  for(int i=0;i<38;i++)h=(h^row[i])*16777619u;
  return h;
@@ -35,14 +29,15 @@ uint32_t digest(uint32_t g){
  return h;
 }
 uint32_t read(int slot,int copy,bool load=false,Thumb *thumb=nullptr){
- String name=path(slot,copy);if(!SPIFFS.exists(name))return 0;
- File f=SPIFFS.open(name,FILE_READ);Header a;
- if(!f||f.read((uint8_t*)&a,sizeof a)!=sizeof a||a.magic!=magic||!a.gen||!a.height||a.height>640||f.size()!=sizeof a+a.height*38)return 0;
+ if(!part||copy<0||copy>=pages)return 0;
+ size_t base=copy*stride;
+ Header a;
+ if(esp_partition_read(part,base,&a,sizeof a)!=ESP_OK||a.magic!=magic+slot||!a.gen||!a.height||a.height>640)return 0;
  uint32_t h=a.gen^a.height^magic;
  int step=max(7,int(a.height+63)/64);
  PenRow buf;
  for(int y=0;y<int(a.height);y++){
-  if(f.read(buf,38)!=38)return 0;
+  if(esp_partition_read(part,base+sizeof a+y*38,buf,38)!=ESP_OK)return 0;
   h=update(h,buf);
   if(load)memcpy(rowAt(y),buf,38);
   if(thumb)for(int x=0;x<304;x++)if(buf[x/8]&(128>>(x%8))){
@@ -56,21 +51,20 @@ uint32_t read(int slot,int copy,bool load=false,Thumb *thumb=nullptr){
 }
 bool save(int slot,Slot old){
  if(!hasInk||!extent||!mount(true))return false;
- int side=1-old.copy;String name=path(slot,side);
- Header h{magic,old.gen+1,uint32_t(extent),digest(old.gen+1)};
- if(SPIFFS.exists(name)){
-  File prev=SPIFFS.open(name,FILE_READ);uint32_t v=0;
-  if(!prev||prev.read((uint8_t*)&v,4)!=4||v!=magic)return false;
-  prev.close();
- }
- File f=SPIFFS.open(name,FILE_WRITE);if(!f)return false;
- bool ok=f.write((const uint8_t*)&h,sizeof h)==sizeof h;
- for(int y=0;y<extent&&ok;y+=160){
+ // Never erase a current generation. Write payload before committing the header.
+ bool used[pages]={};
+ for(auto &v:slots)if(v.gen)used[v.copy]=true;
+ int page=0;while(page<pages&&used[page])page++;
+ if(page==pages||old.gen==UINT32_MAX||extent>640)return false;
+ const size_t base=page*stride;
+ Header h{magic+uint32_t(slot),old.gen+1,uint32_t(extent),digest(old.gen+1)};
+ if(esp_partition_erase_range(part,base,stride)!=ESP_OK)return false;
+ for(int y=0;y<extent;y+=160){
   size_t n=min(160,extent-y)*38;
-  ok=f.write(rowAt(y),n)==n;
+  if(esp_partition_write(part,base+sizeof h+y*38,rowAt(y),n)!=ESP_OK)return false;
  }
- f.close();
- return ok&&read(slot,side)==h.gen;
+ if(esp_partition_write(part,base,&h,sizeof h)!=ESP_OK||read(slot,page)!=h.gen)return false;
+ slots[slot]={h.gen,page};return true;
 }
 void closeGrid(){free(thumbs);thumbs=nullptr;}
 void grid(bool write){
@@ -80,8 +74,11 @@ void grid(bool write){
  bool available=mount(write);
  if(!available&&write){closeGrid();mode=Result;status(uiText("机内存储不可用","Storage unavailable"));return;}
  for(int i=0;i<8;i++){
-  uint32_t a=available?read(i,0):0,b=available?read(i,1):0;
-  slots[i]={max(a,b),int(b>a)};
+  slots[i]={0,-1};
+  if(available)for(int page=0;page<pages;page++){
+   uint32_t g=read(i,page);
+   if(g>slots[i].gen)slots[i]={g,page};
+  }
   if(slots[i].gen)read(i,slots[i].copy,false,&thumbs[i]);
  }
  mode=GalleryGrid;nextDraw=0;

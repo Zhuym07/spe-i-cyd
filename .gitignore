@@ -18,3 +18,11 @@ firmware/*.gif
 firmware/*.png
 hardware/
 firmware/Books/
+
+# Signing keys are never part of the web build.
+*.pem
+!release/public.pem
+*.key
+boot/build/
+boot/sdkconfig*
+!boot/sdkconfig.defaults

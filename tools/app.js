@@ -30,13 +30,13 @@ for(const tab of tabs)tab.onclick=()=>{
  $('#preview').src='/img/'+tab.dataset.img;
  $('#preview').alt=tab.textContent+tr('画面预览',' preview');
 };
-let loader,transport,ready=false,busy=false,timer,bytes,manifest;
+let migrating=false,loader,transport,ready=false,busy=false,timer,bytes,manifest;
 const upgrade=()=>radios[0].checked;
 const say=t=>status.textContent=t;
 // A reload may restore a previously selected full install. Keep the warning in sync.
 if(!upgrade())$('#warning').textContent=tr('将覆盖设备固件、校准、PIN 和板上阅读进度。请先备份。TF 卡文件不受影响。','Back up first. This replaces the firmware, calibration, PIN and on-board reading progress. Card files are unaffected.');
 for(const r of radios)r.onchange=()=>{
- $('#warning').textContent=upgrade()?tr('仅适用于已安装 SPF-I 的设备。分区匹配后只更新应用。','Only for devices already running SPF-I. Checks partitions, then updates the app only.'):tr('将覆盖原固件、触摸校准、PIN 和板上阅读进度，请先备份。TF 卡文件不受影响。','Back up first. This replaces the firmware, calibration, PIN and on-board reading progress. Card files are unaffected.');
+ $('#warning').textContent=upgrade()?tr('仅适用于已安装 SPF-I 的设备。老版本需迁移，请先导出机内画廊。','Only for devices already running SPF-I. Export your gallery before migration.'):tr('将覆盖原固件、触摸校准、PIN 和板上阅读进度，请先备份。TF 卡文件不受影响。','Back up first. This replaces the firmware, calibration, PIN and on-board reading progress. Card files are unaffected.');
  say(tr('等待连接。','Waiting for connection.'));
 };
 function lock(v){language.disabled=v||ready;busy=v;btn.disabled=v;cancel.disabled=v;for(const r of radios)r.disabled=v||ready}
@@ -72,11 +72,11 @@ async function download(name,format){
  }
 }
 async function load(){
- manifest=await download('v18.json','json');
- if(manifest?.version!=='18.0.0')throw new FirmwareError(tr('固件清单版本不符，请刷新本页。','Manifest version mismatch. Reload the page.'));
- bytes=new Uint8Array(await download('spf-i-v18.bin','arrayBuffer'));
+ manifest=await download('v19.json','json');
+ if(manifest?.version!=='19.0.0')throw new FirmwareError(tr('固件清单版本不符，请刷新本页。','Manifest version mismatch. Reload the page.'));
+ bytes=new Uint8Array(await download('spf-i-v19.bin','arrayBuffer'));
  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
- if(sha!==manifest.sha256||bytes.length!==manifest.size||bytes[65536]!==233)throw new FirmwareError(tr('固件校验失败，已停止。请刷新本页后重试。','Firmware verification failed. Reload and retry.'));
+ if(sha!==manifest.sha256||bytes.length!==manifest.size||bytes[65536]!==233||!Number.isInteger(manifest.appSize)||manifest.appSize<1024||manifest.appSize>0x2a0000||bytes[0x2b0000]!==233||bytes.length>0x3b8000)throw new FirmwareError(tr('固件校验失败，已停止。请刷新本页后重试。','Firmware verification failed. Reload and retry.'));
 }
 async function identify(){
  meter.hidden=true;
@@ -89,23 +89,38 @@ async function identify(){
  await loader.main();
  if(loader.chip.CHIP_NAME!=='ESP32'||loader.secureDownloadMode||!loader.IS_STUB)throw Error(tr('仅支持普通经典 ESP32。','Classic ESP32 only.'));
  if(await loader.detectFlashSize()!=='4MB')throw Error(tr('需要 4 MB 闪存。','4 MB flash required.'));
- if(upgrade()&&await loader.flashMd5sum(0x8000,3072)!==manifest.partition)
-  throw Error(tr('分区表不匹配。请先备份，再选择首次安装。','Partition mismatch. Back up before using First install.'));
+ migrating=false;
+ if(upgrade()){
+  const layout=await loader.flashMd5sum(0x8000,3072);
+  if(layout===manifest.partition){
+   if(await loader.flashMd5sum(0x2b0000,bytes.length-0x2b0000)!==manifest.recovery)
+    throw Error(tr('恢复程序不匹配，请先备份。','Recovery mismatch. Back up before reinstalling.'));
+  }else if(['70007348574201233bc0cb17155e9d12','9e35327b3b119b2b993cf3ba8777479e'].includes(layout)){
+   migrating=true;
+  }else throw Error(tr('分区表不匹配。已停止写入。','Partition mismatch. Stopped.'));
+ }
  ready=true;cancel.hidden=false;
  btn.textContent=upgrade()?tr('确认升级','Confirm upgrade'):tr('确认覆盖并安装','Confirm overwrite and install');
  say(tr('ESP32 · 4 MB 已连接。请核对板背为 ESP32-2432S028R，确认后再写入。','ESP32 · 4 MB connected. Confirm ESP32-2432S028R on the board before writing.'));
+ if(migrating){
+  btn.textContent=tr('已导出画廊，确认迁移','Gallery backed up · migrate');
+  say(tr('仅限已安装 SPF-I 的板子。将重写引导、分区和恢复程序，旧画廊会丢失。保留校准和 PIN。请先导出作品并保持供电。','SPF-I only. This rewrites bootloader, partitions and recovery. Old drawings will be lost. Calibration and PIN stay. Export art first. Keep power connected.'));
+ }
  timer=setTimeout(()=>cancel.click(),90000);
 }
 async function write(){
  clearTimeout(timer);
- const address=upgrade()?65536:0,data=bytes.slice(address);
+ const parts=migrating?
+  [[0,0x9000,manifest.head],[0xe000,bytes.length,manifest.tail]]:
+  upgrade()?[[0x10000,0x10000+manifest.appSize,manifest.app]]:[[0,bytes.length,manifest.full]];
+ const fileArray=parts.map(([address,end])=>({address,data:bytes.slice(address,end)}));
  meter.value=0;meter.hidden=false;
  say(tr('开始写入，请勿断开 USB。','Writing. Keep USB connected.'));
- await loader.writeFlash({fileArray:[{data,address}],flashSize:'keep',flashFreq:'keep',flashMode:'keep',eraseAll:false,compress:true,reportProgress:(_,n,total)=>{
+ await loader.writeFlash({fileArray,flashSize:'keep',flashFreq:'keep',flashMode:'keep',eraseAll:false,compress:true,reportProgress:(_,n,total)=>{
   meter.value=Math.min(99,Math.floor(100*n/total));say(tr('写入 ','Writing ')+meter.value+tr('% · 请勿断开 USB','% · Keep USB connected'));
  }});
  say(tr('正在核对闪存…','Verifying flash…'));
- if(await loader.flashMd5sum(address,data.length)!==(address?manifest.app:manifest.full))throw Error(tr('回读校验失败，请重新写入。','Readback failed. Flash again.'));
+ for(const [start,end,digest] of parts)if(await loader.flashMd5sum(start,end-start)!==digest)throw Error(tr('回读校验失败，请重新写入。','Readback failed. Flash again.'));
  meter.value=100;await release();say(tr('写入及校验完成。若未自动启动，请按 EN。','Write verified. Press EN if the device does not start.'));
 }
 btn.onclick=async()=>{
