@@ -83,7 +83,7 @@ static const char* statusText(const char *msg){
  if(english)return msg;
  static const char* const pairs[][2]={
   {"CONNECTING","正在连接无线网络"},{"SYNC CLOCK","正在同步时间"},
-  {"CHECKING HTTPS","正在检查新版本"},{"CHECKING SYSTEM","正在准备更新"},
+  {"MIRROR","正在尝试备用站"},{"CHECKING HTTPS","正在检查新版本"},{"CHECKING SYSTEM","正在准备更新"},
   {"WRITING APP","正在安装更新"},{"SIGNATURE OK","更新包校验通过"},
   {"BOOT DATA ERROR","启动异常，请用数据线修复"},{"CHECKING UPDATE","正在检查更新包"},
   {"RESTARTING","正在重新启动"},{"UP TO DATE","已是最新版本"},

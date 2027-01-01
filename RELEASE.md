@@ -11,7 +11,7 @@
 
 ## 本地维护与离线签名
 
-正式站只发布 release 中已经签名和校验的版本。Pages 无需访问私钥。设备使用 https://spe-i-cyd-gitcheck.pages.dev/firmware/SPFI.UPD 作为固定源。变更域名、证书根或签名公钥需要考虑旧 REC 的兼容性。
+正式站只发布 release 中已经签名和校验的版本。Pages 无需访问私钥。设备使用 https://spe-i-cyd-gitcheck.pages.dev/firmware/SPFI.UPD 作为主源，主源失败时从 https://spf-i.zer0code.cn/firmware/SPFI.UPD 重新下载并验签。每次发布须核对两站文件与 release/SPFI.UPD 一致。变更域名、证书根或签名公钥需要考虑旧 REC 的兼容性。
 
 1. 使用 ESP-IDF v5.4.1 的已激活环境在 boot 目录运行 `idf.py set-target esp32` 和 `idf.py bootloader`。仅在更新引导时复制 build/bootloader/bootloader.bin 到 release。勿用 PlatformIO 默认引导替换。
 2. 在项目根目录执行 `pio run -d firmware` 和 `pio run -d rescue`。不要直接 pio upload。检查两份 partitions.bin 一致，复制 firmware/.pio/build/cyd/partitions.bin 和 rescue/.pio/build/cyd/firmware.bin 到 release/partitions.bin、release/recovery.bin。boot_app0.bin 来自 Arduino-ESP32 2.0.17 tools/partitions。布局按 4 MiB 的经典 ESP32 设计。

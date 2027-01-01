@@ -30,7 +30,7 @@ for(const tab of tabs)tab.onclick=()=>{
  $('#preview').src='/img/'+tab.dataset.img;
  $('#preview').alt=tab.textContent+tr('画面预览',' preview');
 };
-let migrating=false,loader,transport,ready=false,busy=false,timer,bytes,manifest;
+let updateRec=false,migrating=false,loader,transport,ready=false,busy=false,timer,bytes,manifest;
 const upgrade=()=>radios[0].checked;
 const say=t=>status.textContent=t;
 // A reload may restore a previously selected full install. Keep the warning in sync.
@@ -89,12 +89,15 @@ async function identify(){
  await loader.main();
  if(loader.chip.CHIP_NAME!=='ESP32'||loader.secureDownloadMode||!loader.IS_STUB)throw Error(tr('仅支持普通经典 ESP32。','Classic ESP32 only.'));
  if(await loader.detectFlashSize()!=='4MB')throw Error(tr('需要 4 MB 闪存。','4 MB flash required.'));
- migrating=false;
+ migrating=false;updateRec=false;
  if(upgrade()){
   const layout=await loader.flashMd5sum(0x8000,3072);
   if(layout===manifest.partition){
-   if(await loader.flashMd5sum(0x2b0000,bytes.length-0x2b0000)!==manifest.recovery)
-    throw Error(tr('恢复程序不匹配，请先备份。','Recovery mismatch. Back up before reinstalling.'));
+   if(await loader.flashMd5sum(0x2b0000,bytes.length-0x2b0000)!==manifest.recovery){
+    // Only the original published V19 REC is eligible for this in-place migration.
+    updateRec=await loader.flashMd5sum(0x2b0000,1047184)==='f7037e3a20627e47dbb5799976629ead';
+    if(!updateRec)throw Error(tr('恢复程序不匹配，请先备份。','Recovery mismatch. Back up before reinstalling.'));
+   }
   }else if(['70007348574201233bc0cb17155e9d12','9e35327b3b119b2b993cf3ba8777479e'].includes(layout)){
    migrating=true;
   }else throw Error(tr('分区表不匹配。已停止写入。','Partition mismatch. Stopped.'));
@@ -102,6 +105,10 @@ async function identify(){
  ready=true;cancel.hidden=false;
  btn.textContent=upgrade()?tr('确认升级','Confirm upgrade'):tr('确认覆盖并安装','Confirm overwrite and install');
  say(tr('ESP32 · 4 MB 已连接。请核对板背为 ESP32-2432S028R，确认后再写入。','ESP32 · 4 MB connected. Confirm ESP32-2432S028R on the board before writing.'));
+ if(updateRec){
+  btn.textContent=tr('确认升级并更新恢复程序','Upgrade and update recovery');
+  say(tr('将更新主程序和恢复程序，启用 OTA 备用站。保留画廊和设置，写入期间请勿断电。','Updates app and recovery for OTA fallback. Keeps gallery and settings. Keep power connected.'));
+ }
  if(migrating){
   btn.textContent=tr('已导出画廊，确认迁移','Gallery backed up · migrate');
   say(tr('仅限已安装 SPF-I 的板子。将重写引导、分区和恢复程序，旧画廊会丢失。保留校准和 PIN。请先导出作品并保持供电。','SPF-I only. This rewrites bootloader, partitions and recovery. Old drawings will be lost. Calibration and PIN stay. Export art first. Keep power connected.'));
@@ -113,6 +120,7 @@ async function write(){
  const parts=migrating?
   [[0,0x9000,manifest.head],[0xe000,bytes.length,manifest.tail]]:
   upgrade()?[[0x10000,0x10000+manifest.appSize,manifest.app]]:[[0,bytes.length,manifest.full]];
+ if(upgrade()&&updateRec)parts.push([0x2b0000,bytes.length,manifest.recovery]);
  const fileArray=parts.map(([address,end])=>({address,data:bytes.slice(address,end)}));
  meter.value=0;meter.hidden=false;
  say(tr('开始写入，请勿断开 USB。','Writing. Keep USB connected.'));

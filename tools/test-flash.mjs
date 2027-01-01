@@ -10,10 +10,14 @@ class Transport {async disconnect(){}}
 class ESPLoader {
  async main(){this.chip={CHIP_NAME:window.testChip||'ESP32'};this.IS_STUB=true}
  async detectFlashSize(){return '4MB'}
- async flashMd5sum(addr){return addr===32768?(window.bad?'wrong':window.legacy?'70007348574201233bc0cb17155e9d12':manifest.partition):addr===0x2b0000?manifest.recovery:addr===0xe000?manifest.tail:addr?manifest.app:window.legacy?manifest.head:manifest.full}
+ async flashMd5sum(addr,len){
+ if(addr===0x2b0000&&window.oldRec&&!window.writes.includes(addr)){
+  return window.oldRec===1&&len===1047184?'f7037e3a20627e47dbb5799976629ead':'unknown';
+ }return addr===32768?(window.bad?'wrong':window.legacy?'70007348574201233bc0cb17155e9d12':manifest.partition):addr===0x2b0000?manifest.recovery:addr===0xe000?manifest.tail:addr?manifest.app:window.legacy?manifest.head:manifest.full}
  async writeFlash(o){for(const f of o.fileArray){
  if(window.legacy&&!(f.address+f.data.length<=0x9000||f.address>=0xe000))throw Error('NVS overlap');
  if(f.address===65536&&f.data.length!==manifest.appSize)throw Error('App boundaries');
+ if(f.address===0x2b0000&&f.address+f.data.length>0x3b8000)throw Error('Gallery overlap');
  window.writes.push(f.address);
 }o.reportProgress(0,5,10)}
  async after(){}
@@ -52,9 +56,15 @@ await page.route('**/spf-i-v19.bin',r=>r.fulfill({body:'corrupt'}));await press(
 assert.match(await page.locator('output').textContent(),/校验失败/);
 await page.unroute('**/spf-i-v19.bin');
 await page.check('[value=upgrade]');
+await page.evaluate(()=>{window.oldRec=2;window.writes=[]});await press();
+assert.match(await page.innerText('output'),/恢复程序不匹配/);
+await page.evaluate(()=>window.oldRec=1);await press();
+assert.match(await page.innerText('#connect'),/更新恢复程序/);await press();
+assert.deepEqual(await page.evaluate(()=>window.writes),[65536,0x2b0000]);
+await page.evaluate(()=>{window.oldRec=0;window.writes=[]});
 await page.evaluate(()=>window.legacy=true);await press();
 assert.match(await page.innerText('#connect'),/迁移/);await press();
-assert.deepEqual(await page.evaluate(()=>window.writes),[65536,0,0,57344]);
+assert.deepEqual(await page.evaluate(()=>window.writes),[0,57344]);
 await page.goto('https://test.invalid/?lang=en');
 await press();
 assert.equal(await page.innerText('#connect'),'Confirm upgrade');

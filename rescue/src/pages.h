@@ -4,6 +4,7 @@
 #include <sys/time.h>
 #include "trust.h"
 static const char url[]="https://spe-i-cyd-gitcheck.pages.dev/firmware/SPFI.UPD";
+static const char mirror[]="https://spf-i.zer0code.cn/firmware/SPFI.UPD";
 static const size_t pkgSize=112+limit;
 class Sink:public Stream {
  public:
@@ -21,17 +22,18 @@ class Sink:public Stream {
   delay(1);return n;
  }
 };
-static bool fetchSigned(){
+static bool fetchSigned(const char *source){
+ abortStream();received=0;alreadyCurrent=false;online=false;
  WiFiClientSecure tls;
  tls.setCACert(roots);tls.setHandshakeTimeout(20);
  HTTPClient http;http.setConnectTimeout(15000);http.setTimeout(20000);
- if(!http.begin(tls,url))return false;
+ if(!http.begin(tls,source))return false;
  http.addHeader("Accept-Encoding","identity");
  int status=http.GET();
  Serial.printf("PAGES https=%d size=%d heap=%u\n",status,http.getSize(),ESP.getFreeHeap());
  if(status!=200||(http.getSize()!=-1&&(http.getSize()<1136||http.getSize()>(int)pkgSize))){http.end();return false;}
- Sink sink;received=0;abortStream();
- online=true;alreadyCurrent=false;int count=http.writeToStream(&sink);online=false;http.end();
+ Sink sink;
+ online=true;int count=http.writeToStream(&sink);online=false;http.end();
  Serial.printf("PAGES total=%d verified-header=%d\n",count,(int)writing);
  bool ok=!sink.failed&&count>0&&count==(int)received&&finishStream();
  abortStream();return ok;
@@ -78,7 +80,12 @@ static bool pages(){
    for(int i=0;i<100&&time(nullptr)<1700000000;i++)delay(150);
   }
   show("CHECKING HTTPS",0);
-  if(fetchSigned()){Serial.println("PAGES verified and selected V19");return true;}
+  bool ok=fetchSigned(url);
+  if(!ok&&!alreadyCurrent&&!reboot&&WiFi.status()==WL_CONNECTED){
+   show("MIRROR",0);Serial.println("PAGES retry mirror");
+   ok=fetchSigned(mirror);
+  }
+  if(ok){Serial.println("PAGES verified and selected V19");return true;}
  }
  if(alreadyCurrent){show("UP TO DATE",100);delay(2000);if(bootApp())return true;}
  Serial.println("PAGES failed / returning to REC");
