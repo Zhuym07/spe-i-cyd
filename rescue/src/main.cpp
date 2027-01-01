@@ -10,6 +10,7 @@
 #include "key.h"
 #include "display.h"
 WebServer web(80);
+#include "portal.h"
 Preferences pref;
 const esp_partition_t* target;
 constexpr unsigned limit=0x2a0000;
@@ -22,7 +23,7 @@ File incoming;
 bool mounted,transfer,ready;
 uint32_t revision,received,reboot;
 uint32_t idleSince;
-String info="Select a signed SPFI.UPD";
+String info;
 void led(int p){for(int i:{4,16,17})digitalWrite(i,i!=p);}
 bool valid(const Header &h){
  if(memcmp(h.magic,"SPFIOTA1",8)||h.len<1024||h.len>limit||h.rev<max(190000U,pref.getUInt("rev",190000)))return false;
@@ -69,6 +70,7 @@ bool check(const char *path,bool install){
 #include "direct.h"
 #include "pages.h"
 void receive(){
+ if(!Portal::local())return;
  if(!mounted){receiveDirect();return;}
  auto& u=web.upload();
  if(u.status==UPLOAD_FILE_START){
@@ -79,23 +81,52 @@ void receive(){
   else received+=u.currentSize;
  }else if(u.status==UPLOAD_FILE_END||u.status==UPLOAD_FILE_ABORTED){
   incoming.close();ready=transfer&&u.status==UPLOAD_FILE_END&&received==u.totalSize&&check(uploadPath,false);
-  transfer=false;info=ready?String("Signature verified / REV ")+revision:"Upload failed. Check card and signed package.";
+  transfer=false;info=ready?String("更新包校验通过，版本号 ")+revision:"上传失败，请检查 TF 卡和更新包。";
  }
 }
 void page(){
+ if(!Portal::local()){Portal::redirect();return;}
  idleSince=millis();
- String html=R"(<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>SPF-I Recovery</title>
- <style>body{max-width:32em;margin:10vh auto;background:#10241b;color:#d2ed9b;padding:20px;font:16px monospace}button,input{padding:12px;margin:6px 0;background:#d2ed9b;color:#10241b;border:0;max-width:95%}form{margin:20px 0}</style>
- SPF-I &nbsp; / &nbsp; RECOVERY 19<hr><h2>)";
- html+=info+"</h2>";
+ String html;
+ html.reserve(5300);
+ html+=R"HTML(<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>SPF-I · 系统更新</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px 18px;background:#eef1e4;color:#182e26;max-width:480px;font:16px/1.55 system-ui,sans-serif}
+header,footer{font:12px monospace;letter-spacing:1px}header{background:#173b31;color:#d6f49d;display:flex;justify-content:space-between;padding:10px 14px}
+h1{font-size:25px;margin:20px 0 4px}p{font-size:14px;margin:6px 0 14px}small,footer{color:#4b6155}label{font-weight:600;display:block;margin-top:12px}
+button,input{background:#fff;border:1px solid #859988;color:inherit;border-radius:5px;padding:11px;font:inherit;margin:5px 0;width:100%}
+button{background:#183d31;color:#fff;border:0;font-weight:600;margin-top:15px}button:active{opacity:.8}
+button.alt{background:none;color:#183d31;border:1px solid #859988}
+details{margin-top:18px;padding:14px 0;border-block:1px solid #bcc8b7}summary{cursor:pointer;font-weight:600}
+aside{background:#dbe9c1;padding:12px;margin:14px 0}footer{margin-top:24px;letter-spacing:0;line-height:1.65}
+</style><header><b>SPF-I</b><span>SYSTEM UPDATE</span></header>)HTML";
+ if(info.length())html+="<aside role=status>"+info+"</aside>";
  if(!reboot){
-  html+=R"(<form method=post action=/online autocomplete=off><h3>Online update / 联网更新</h3>Use a trusted 2.4 GHz network. Credentials are held in RAM only. The hotspot closes during installation.<br><input name=ssid placeholder="Wi-Fi SSID" maxlength=32 required><br><input name=pw placeholder="Wi-Fi password" type=password maxlength=63 autocomplete=new-password><br><input name=key placeholder="KEY on device" type=password required autocomplete=off><br><button>Check and install / 检查并安装</button></form><hr>)";
-  if(mounted)html+=R"(<form method=post action=/upload enctype=multipart/form-data><input type=file required name=file><br><button>1. Upload and verify</button></form>)";
-  if(!mounted)html+=R"(<form method=post action=/upload enctype=multipart/form-data><p>No card. Writing starts as soon as the signed header is accepted. Interrupted uploads require another upload.</p><input type=file required name=file><br><button>Write signed package now</button></form>)";
-  if(ready)html+="<form method=post action=/install><button>2. Install signed update</button></form>";
-  html+="<form method=post action=/exit><button>Return to application</button></form>";
+  if(!ready){
+   html+=R"HTML(<h1>在线更新</h1><small>Online update</small>
+<p>手机已连接设备。请填写能上网的 <b>2.4 GHz Wi-Fi</b>，无需再输入设备屏幕上的密码。</p>
+<form method=post action=/online autocomplete=off>
+<input type=hidden name=session value=")HTML";
+   html+=formToken;
+   html+=R"HTML("><label for=ssid>网络名称 · Wi-Fi name</label>
+<input id=ssid name=ssid required maxlength=32 autocapitalize=none spellcheck=false placeholder="家庭网络或另一部手机的热点">
+<label for=pw>网络密码 · Wi-Fi password</label>
+<input id=pw name=pw type=password maxlength=63 autocomplete=new-password placeholder="无密码网络可留空">
+<p>仅用于本次连接。开始后手机会断开设备热点，请看设备屏幕。检测到新版本后会自动安装，请保持供电。</p>
+<button>检查并安装 · Check &amp; install</button></form>)HTML";
+  }
+  html+=ready?"<details open>":"<details>";
+  html+="<summary>离线安装 · Offline update</summary>";
+  if(ready)html+="<form method=post action=/install><button>确认安装 · Install</button></form>";
+  else{
+   html+=mounted?"<p>选择签名更新包 SPFI.UPD。校验通过后再确认安装，请勿拔出 TF 卡。</p>":"<p>未检测到 TF 卡。选择签名更新包 SPFI.UPD 后，点击下方按钮将直接开始写入。若中断请重新上传。</p>";
+   html+=R"(<form method=post action=/upload enctype=multipart/form-data><input type=file required name=file aria-label="选择更新包">)";
+   html+=mounted?"<button>上传并校验 · Verify</button>":"<button>上传并安装 · Install</button>";
+   html+="</form>";
+  }
+  html+="</details><form method=post action=/exit><button class=alt>返回设备 · Exit</button></form>";
  }
- html+="Keep power connected. Do not remove TF card.<hr>Zhuym07 / CkarFly &middot; GPL-3.0-only &middot; github.com/Zhuym07/spf-i-cyd";
+ html+="<footer>Zhuym07 / CkarFly &middot; GPL-3.0-only<br>github.com/Zhuym07/spf-i-cyd</footer></html>";
  web.sendHeader("X-Frame-Options","DENY");web.sendHeader("Cache-Control","no-store");web.send(200,"text/html",html);
 }
 void setup(){
@@ -106,10 +137,10 @@ void setup(){
  target=esp_partition_find_first(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_0,"app0");
  if(!target||self->address!=0x2b0000||target->address!=0x10000||target->size!=limit||!pref.begin("spfOta",false)){led(4);while(true)delay(1000);}
  pinMode(0,INPUT_PULLUP);pinMode(BL,OUTPUT);pinMode(DC,OUTPUT);
- Preferences display;display.begin("spe1v4",true);initLCD(display);display.end();
+ Preferences display;display.begin("spe1v4",true);initLCD(display);english=display.getBool("uiEn",false);display.end();
  auto rtc=(volatile uint32_t*)0x50001ff0;
  uint32_t cause=rtc[0]==0x53504633?rtc[3]:0;
- why=cause==1?"BOOT KEY":cause==2?"STARTUP FAILED":"RECOVERY MODE";
+ repair=cause==2;
  rtc[1]=0;rtc[2]=~0U;rtc[3]=0;
  show("CHECKING SYSTEM",0);
  // Manual boot override and corrupt APP fallback may not have selected REC in otadata.
@@ -120,12 +151,13 @@ void setup(){
  bool card=pref.getBool("card",false);
  pref.putBool("card",false);
  uint8_t pending=pref.getUChar("pending",0);
- if(!mounted)info="Direct recovery / no TF card.";
+ repair=repair||pending;
+ if(!mounted)info="";
  else if(!cause&&(card||pending==1||pending==2)){
   show("CHECKING UPDATE",0);
   if(check(pending==2?uploadPath:localPath,true))return;
   else if(pending==2&&check(localPath,true))return;
-  info="Update failed. Upload a valid signed package.";
+  info="未找到可用更新包，请检查文件或改用在线更新。";
  }
  String pass;
 
@@ -134,18 +166,28 @@ void setup(){
   pass="";for(int i=0;i<12;i++)pass+="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[esp_random()%32];
  }
  password=pass;
- if(!WiFi.softAP("SPF-I-REC",pass.c_str(),1,false,1)){led(4);delay(5000);ESP.restart();}
+ // The browser posts a fresh session token automatically. Never send the AP key in HTML.
+ for(int i=0;i<16;i++)formToken+=String(esp_random()&255,HEX);
+ if(repair&&!info.length())info="上次启动或更新未完成，请重新安装更新。";
+ if(!WiFi.softAP(apName,pass.c_str(),1,false,1)){led(4);delay(5000);ESP.restart();}
  show(mounted?"TF CARD READY":"DIRECT UPLOAD");
+ Portal::start();
  web.on("/",HTTP_GET,page);
+ web.on("/",HTTP_HEAD,[](){
+  if(!Portal::local()){Portal::redirect();return;}
+  web.sendHeader("Cache-Control","no-store");web.send(200,"text/html","");
+ });
  web.on("/online",HTTP_POST,webUpdate);
  web.on("/upload",HTTP_POST,page,receive);
  web.on("/install",HTTP_POST,[](){
+  if(!Portal::local()){Portal::redirect();return;}
   bool ok=!reboot&&ready&&check(uploadPath,true);ready=false;
-  info=ok?"Installed. Restarting.":"Install failed. Retry.";if(!ok)led(4);page();
+  info=ok?"安装完成，设备正在重启。":"安装失败，请重新上传。";if(!ok)led(4);page();
  });
  web.on("/exit",HTTP_POST,[](){
-  if(!reboot&&!pref.getUChar("pending",0)&&bootApp())info="Restarting.";
-  else info="Application unavailable. Retry update.";
+  if(!Portal::local()){Portal::redirect();return;}
+  if(!reboot&&!pref.getUChar("pending",0)&&bootApp())info="正在返回应用，请看设备屏幕。";
+  else info="当前应用无法启动，请先完成更新。";
   page();
  });
  web.begin();idleSince=millis();led(mounted&&!pending&&!card?17:4);
@@ -156,6 +198,7 @@ void loop(){
  if(reboot){if(int32_t(millis()-reboot)>=0)ESP.restart();}
  else {
   if(pages())return;
+  Portal::tick();
   web.handleClient();
   static bool armed=false;
   if(digitalRead(0))armed=true;

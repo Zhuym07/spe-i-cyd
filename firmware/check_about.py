@@ -26,11 +26,13 @@ def code(path):
 def check_source(base=root):
     main = code(base / "src/main.cpp")
     ui = code(base / "src/about.h")
-    for pattern in (r'if\s*\(screen==OPTIONS\)\s*\{\s*About::menu\(\);',
-                    r'if\s*\(screen==ABOUT\)\s*\{About::draw\(\);backKey\(\);return;\}',
-                    r'if\s*\(x>=About::left && x<About::right\)enter\(ABOUT\);'):
-        require(re.search(pattern, main), "restore Settings > About navigation or update its UI test")
-    require('right-left,28,"关于"' in ui, "missing About button")
+    nav = code(base / "src/navigation.h")
+    for call in ("Navigation::draw();", "Navigation::tap(x,y);", "About::draw();"):
+        require(call in main, "missing navigation: " + call)
+    for call in ('{Settings,"设置","Settings"}', 'case Settings:enter(OPTIONS);',
+                 'case OPTIONS:return &prefs;', 'prefs(options,"设置","Settings")',
+                 '{Credits,"关于","About"}', 'case Credits:enter(ABOUT);'):
+        require(call in nav, "restore Settings > About: " + call)
     for notice in notices:
         require(notice in ui, "missing legal notice: " + notice)
     for field,value in credits.items():

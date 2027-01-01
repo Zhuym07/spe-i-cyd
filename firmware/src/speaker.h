@@ -73,7 +73,7 @@ static int32_t audio(uint8_t *buf,int32_t len){
  memset(buf,0,len);
  for(int i=0;i+4<=len && pos<limit && !photoMode;i+=4){
   int k=pos+(limit==4096?6400:0);
-  int16_t sample=(sound[k]*(441-phase)+sound[k+1]*phase)*256/441;
+  int16_t sample=(Cues::sample(k)*(441-phase)+Cues::sample(k+1)*phase)*256/441;
   memcpy(buf+i,&sample,2);memcpy(buf+i+2,&sample,2);
   phase+=160;if(phase>=441){phase-=441;pos++;}
  }

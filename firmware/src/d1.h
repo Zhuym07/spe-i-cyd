@@ -8,11 +8,9 @@
 
 #include <esp_partition.h>
 namespace D1 {
-#include "art.h"
-#include "tiles.h"
+using Packed::bar;
 void sheet(int index){
- const uint8_t* buf=tiles[index];
- for(int i=0;i<38400;i++){int q=buf[i/4]>>(6-2*(i%4));pixels[i]=((q>>1)&1)|((q&1)<<4);}
+ Packed::page(Packed::tilesPool,Packed::tilesIndex,index,pixels);
  if(englishUI)EnglishUI::tools(index);
 }
 enum Mode {Menu,Choose,Config,Phone,Preview,Running,Result,Found,Sign,Proof,Wipe,Discard,SizePanel,PadHome,GalleryGrid,ReplaceArt};
@@ -320,7 +318,10 @@ void raster(int base=-1){
  // Independent strips. Never composite live type over the proof's TOTAL or seal.
  for(int y=max(top,0);y<min(top+20,hasInk?1140:1060);y++){
   int src=y<697?y:hasInk?(y>=1124?y-140:-1):y>=881&&y<995?y-48:y>=1044?y-60:-1;
-  if(src>=0)memcpy(packet+5+48*(y-top),art[kind==2?2:kind==1?1:0]+48*src,48);
+  if(src>=0){
+   const int index=(kind==2?2:kind==1?1:0)*1000+src;
+   Packed::unpack<48>(Packed::artPool+Packed::artIndex[index],packet+5+48*(y-top));
+  }
  }
  if(kind==3){
   clear(0,110,384,26);label(100,114,"F I E L D   /   W I R E");
@@ -340,7 +341,7 @@ void raster(int base=-1){
  line(14,778,369,778);
  label(14,790,guest.length()?guest:"SPF-I / FIELD COPY",guest.length()>18?1:2);
  label(14,834,stamp);
- if(top<854&&top+20>790)for(int i=0;i<4096;i++)if(sprites[i>>3]&(128>>(i&7)))dot(310+i%64,790+i/64);
+ if(top<854&&top+20>790)for(int i=0;i<4096;i++)if(Packed::ink(0,i))dot(310+i%64,790+i/64);
  line(14,863,369,863);
  clear(0,881,88,6); // old proof's 1 PRINT shares these rows with the seal
  if(hasInk){
@@ -495,17 +496,18 @@ void back(){
  eraseInk();releaseUndo();if(mode==Sign){mode=Preview;nextDraw=0;return;}
  stopAP();guest=body="";
  if(book){book=false;Shelf::dirty=true;Shelf::usedAt=millis();enter(INBOX);return;}
- if(mode==Menu)enter(FIELD_TOOLS);else mode=Menu;
+ if(mode==Menu)enter(MENU);else mode=Menu;
 }
 const char* names[]={"Constellation","Resonance","The Storm","Telegram"};
-void tap(int x,int y){
- if(busy())return;
- if(mode==Menu&&y>=39&&y<205){
-  int r=2*((min(y,203)-39)/55)+(x>=160);guest=body="";book=false;
+void chooseEntry(int r){
+ guest=body="";book=false;nextDraw=0;
   if(r==5){mode=Config;return;}
   if(r==3){kind=4;mode=PadHome;nextDraw=0;return;}
   kind=r==0?1:r==1?2:r==2?0:3;mode=Choose;
- }else if(mode==PadHome&&y>=42&&y<=199){
+}
+void tap(int x,int y){
+ if(busy())return;
+ if(mode==PadHome&&y>=42&&y<=199){
   if(x>=160)Gallery::grid(false);
   else if(!newPad()){mode=Result;status(uiText("内存不足，请重启","Low memory. Restart."));}
  }else if(mode==GalleryGrid){
@@ -513,7 +515,9 @@ void tap(int x,int y){
  }else if(mode==ReplaceArt&&y>=117&&y<=185){
   if(x<160)mode=GalleryGrid;else Gallery::storeAt(Gallery::selected);
  }else if(mode==Choose){
-  if(y>=76&&y<127){if(kind==3){Shelf::launch();return;}mode=Preview;}
+  if(y>=76&&y<127){if(kind==3){
+   Shelf::launch([](){open();chooseEntry(4);});return;
+  }mode=Preview;}
   else if(y>=139&&y<=199)phone();
  }else if(mode==Preview&&y>=158&&y<=201){
   if(x<140){stopAP();if(!prepareInk()||!prepareUndo()){mode=Result;status(uiText("内存不足","Low memory"));return;}mode=Sign;px=py=-1;}else if(x>=148)beginJob();
@@ -641,8 +645,7 @@ void draw(){
   btn(12,158,127,43,hasInk?uiText("修改签名","Edit signature"):uiText("签名","Sign"));btn(148,158,159,43,uiText("确认打印","Print"));
  }else if(mode==Running){
   int f=(millis()/420)%2;
-  auto b=sprites+(10+f)*512;
-  for(int i=0;i<4096;i++)if(b[i/8]&(128>>(i%8)))rect(12+i%64*2,49+i/64*2+3*f,2,2);
+  for(int i=0;i<4096;i++)if(Packed::ink(10+f,i))rect(12+i%64*2,49+i/64*2+3*f,2,2);
   rect(166,54,130,47);rect(175,65,112,26,0);rect(181,86,100,11+batch*85/bands,0);
   for(int i=0;i<batch;i+=4)rect(191,92+i*85/bands,i%3?80:48,2);
   if(!discover)text(15,181,deviceLabel());

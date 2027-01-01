@@ -28,3 +28,7 @@ Copyright © 2026 Zhuym07 / CkarFly · [SPF-I 原项目](https://github.com/Zhuy
 ## V19 recovery
 
 The bootloader uses ESP-IDF 5.4.1 under Apache-2.0. See [boot/LICENSE-IDF](boot/LICENSE-IDF) and the SPDX notices. The SPF-I boot override adds GPIO0 recovery selection and RTC startup tracking. Recovery includes public TLS trust certificates and an update verification public key.
+
+## Menu lettering
+
+The large menu lettering uses rasterized glyphs from [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font/releases/tag/2026.11.10), 12px monospaced Simplified Chinese, Copyright (c) 2022 TakWolf. See [SIL OFL 1.1 and upstream notices](firmware/FUSION-OFL.txt). Rebuild with `python tools/menu_art.py path/to/fusion-pixel-font-12px-monospaced-ttf-v2026.11.10.zip` and Pillow.

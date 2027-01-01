@@ -39,14 +39,15 @@ static bool fetchSigned(){
 static char name[33]={},pass[64]={};
 static bool requested=false;
 static uint32_t utc=0;
+static String formToken;
 static void webUpdate(){
- if(reboot||web.hostHeader()!="192.168.4.1"||web.arg("key")!=password||!web.arg("ssid").length()||
+ if(reboot||!Portal::local()||!formToken.length()||web.arg("session")!=formToken||!web.arg("ssid").length()||
     web.arg("ssid").length()>32||web.arg("pw").length()>63){
-  web.send(400,"text/plain","Check SSID, password and recovery key.");return;
+  web.send(400,"text/plain; charset=utf-8","请刷新页面后重试。网络名称最多 32 字节，密码最多 63 字节。");return;
  }
  web.arg("ssid").toCharArray(name,sizeof name);web.arg("pw").toCharArray(pass,sizeof pass);
  utc=0;requested=true;
- web.send(200,"text/plain","Follow the device screen. The local hotspot will disconnect.");
+ web.send(200,"text/plain; charset=utf-8","正在连接网络。手机断开设备热点属于正常现象，请看设备屏幕并保持供电。");
 }
 static bool pages(){
  if(reboot)return false;
@@ -64,8 +65,8 @@ static bool pages(){
  }else delay(550);
  if(utc){
  timeval ts={(time_t)utc,0};settimeofday(&ts,nullptr);}
- web.stop();WiFi.softAPdisconnect(true);delay(200);
- password="";why="CF PAGES / V19";show("CONNECTING",0);
+ Portal::stop();web.stop();WiFi.softAPdisconnect(true);delay(200);
+ password="";show("CONNECTING",0);
  WiFi.persistent(false);WiFi.mode(WIFI_STA);WiFi.begin(name,pass);
  memset(pass,0,sizeof pass);memset(name,0,sizeof name);
  Serial.println("PAGES joining");
@@ -81,5 +82,5 @@ static bool pages(){
  }
  if(alreadyCurrent){show("UP TO DATE",100);delay(2000);if(bootApp())return true;}
  Serial.println("PAGES failed / returning to REC");
- show("UPDATE FAILED",0);delay(2000);ESP.restart();return true;
+ show(WiFi.status()==WL_CONNECTED?"UPDATE FAILED":"WIFI FAILED",0);delay(3500);ESP.restart();return true;
 }

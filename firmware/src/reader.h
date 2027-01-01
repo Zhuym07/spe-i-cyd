@@ -98,7 +98,12 @@ void close(){
  file.close();if(mounted){SD.end();mounted=false;}
  input="";first="";count=0;
 }
-void exitToMenu(){close();enter(MENU);}
+void (*onExit)()=nullptr;
+void exitToMenu(){
+ close();
+ auto resume=onExit;onExit=nullptr;
+ if(resume)resume();else enter(MENU);
+}
 void begin(){
  close();enter(INBOX);
  change(!settings.isKey("pin10")?ASK:settings.getBytesLength("pin10")==48?LOGIN:LIST);
@@ -360,7 +365,7 @@ void back(){
  else if(state==ASK&&mounted)change(LIST);
  else exitToMenu();
 }
-void launch(){begin();if(state==LIST)mount();}
+void launch(void (*resume)()=nullptr){onExit=resume;begin();if(state==LIST)mount();}
 void testLayout(){
  // RAM-only regression test before display power-up. Never accesses user files.
  for(int i=0;i<200;i++)memcpy(buf+3*i,"中",3);

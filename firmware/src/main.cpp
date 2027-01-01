@@ -17,8 +17,8 @@ void startRescue(bool card){
 #include <Preferences.h>
 #include <driver/i2s.h>
 
-#include "pages.h"
-#include "pocket.h"
+#include "packed.h"
+#include "cues.h"
 // Separate software bus for XPT2046. VSPI is dedicated to TF.
 struct TouchBus {
  void begin(int,int,int,int){
@@ -55,7 +55,7 @@ int pressure(Point* point=nullptr){
 }
 
 
-extern const int8_t sound[] asm("_binary_audio_bin_start");
+
 #include "../../shared/display.h"
 Preferences settings;
 
@@ -78,10 +78,14 @@ void togglePhoto(uint32_t now){
 }
 
 TaskHandle_t player=nullptr;
-enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP,LCD_MENU,BT_MENU,ABOUT,PRINT_D1,FIELD_TOOLS,SYSTEM_UPDATE};
+enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP,LCD_MENU,BT_MENU,ABOUT,PRINT_D1,SPLASH,SYSTEM_UPDATE,SOUND_MENU,SAVER_MENU};
+enum Saver : uint8_t {StreetView,ClassicView,StormView};
+uint8_t saver=StreetView;
 Screen screen=HOME;
 bool muted=false;
-bool preferred=true;
+bool preferred=true,bootFilm=false,showIdleTip=false,showFilmTip=false;
+Screen filmReturn=IDLE;
+bool calibrationFromSettings=false;
 bool continuous=false, idleEvent=false;
 uint32_t uiTime=0,nextDraw=0,flashUntil=0;
 void setDisplay(uint8_t light,uint8_t green){
@@ -104,17 +108,39 @@ void cue(int length){
  }
  if(player)xTaskNotify(player,muted?128:length,eSetValueWithOverwrite);
 }
+uint32_t menuActivity=0;
+bool guardMenuTap=false;
 void enter(Screen s){
+ guardMenuTap=s==MENU&&screen==IDLE;
+ if(s==MENU)menuActivity=millis();
  pendingTap=false;photoMode=false;
  screen=s;uiTime=millis();nextDraw=0;
  cue(128);
  Serial.printf("screen=%d\n",s);
 }
+// During screen-saver entry, retain unrevealed pixels in the existing framebuffer.
+// Each 2x2 tile changes once. The top-to-bottom bias softens the checker pattern.
+static int dissolve=0;
+static const uint8_t bayer[4][4]={{0,8,2,10},{12,4,14,6},{3,11,1,9},{15,7,13,5}};
 void rect(int x,int y,int w,int h,int c=1){
  if(x<0){w+=x;x=0;}
  w=min(320-x,w);
  if(w<=0)return;
  for(int j=max(0,y);j<min(y+h,240);j++){
+  if(dissolve){
+   const auto &ranks=bayer[(j>>1)&3];
+   for(int i=x;i<x+w;){
+    int col=i>>1;
+    if(dissolve>ranks[col&3]+j/30){
+     auto &v=pixels[160*j+col];
+     if(i&1)v=(v&15)|(c<<4);
+     else if(i+1<x+w)v=17*c;
+     else v=(v&240)|c;
+    }
+    i=(col+1)*2;
+   }
+   continue;
+  }
   auto q=pixels+160*j+x/2;
   int n=w;
   if(x&1){*q=(*q&15)|(c<<4);q++;n--;}
@@ -161,7 +187,12 @@ bool fit(){
  }
  return true;
 }
+void finishCalibration(){
+ if(calibrationFromSettings)enter(OPTIONS);
+ else idleStart();
+}
 void startCal(){
+ calibrationFromSettings=screen==OPTIONS;
  step=calError=0;cue(128);enter(CAL);
 }
 void recordPoint(Point p){
@@ -171,7 +202,7 @@ void recordPoint(Point p){
  step=0;
  if(!fit()){calError=2;return;}
  if(settings.putBytes((mode&1)?"xy7r":"xy7",&candidate,sizeof candidate)!=sizeof candidate){calError=3;return;}
- activeMap=candidate;calibrated=true;Serial.println("touch saved");restart();
+ activeMap=candidate;calibrated=true;Serial.println("touch saved");finishCalibration();
 }
 void loadMap(){
  const char* key=(mode&1)?"xy7r":"xy7";
@@ -180,11 +211,7 @@ void loadMap(){
 }
 void drawCalibration(){
  int n=7+(calError?calError:(step==4));
- const uint8_t* bits=pages+n*9600;
- for(int i=0;i<38400;i++){
-  int pair=bits[i/4]>>(6-2*(i%4));
-  pixels[i]=((pair>>1)&1)|((pair&1)<<4);
- }
+ Packed::page(Packed::pagesPool,Packed::pagesIndex,n,pixels);
  EnglishUI::calibration(n);
  for(int i=0;i<5;i++)rect(116+18*i,87,i<=step?14:10,i<=step?5:2);
  Point p=targets[step];
@@ -199,46 +226,57 @@ void backKey(){
 }
 bool inBackKey(Point p){return p.x>=220 && p.y>=205;}
 void goBack(){
- if(screen==SYSTEM_UPDATE){enter(ABOUT);return;}
- if(screen==SCAN){enter(FIELD_TOOLS);return;}
+ if(screen==HOME){classic=preferred;if(filmReturn==ARCHIVE)enter(ARCHIVE);else idleStart();return;}
+ if(screen==SYSTEM_UPDATE||screen==SOUND_MENU||screen==SAVER_MENU){enter(OPTIONS);return;}
+ if(screen==BT_MENU){enter(SOUND_MENU);return;}
  if(screen==PRINT_D1){D1::back();return;}
  if(screen==INBOX)Shelf::back();
  else if(screen==MENU)idleStart();
- else if(screen==ABOUT||screen==BT_MENU||screen==LCD_MENU||screen==HELP)enter(OPTIONS);
+ else if(screen==ABOUT||screen==LCD_MENU||screen==HELP)enter(OPTIONS);
  else enter(MENU);
 }
+#include "navigation.h"
 void drawUI(){
  if(screen==SYSTEM_UPDATE){
   memset(pixels,0,sizeof pixels);
   Shelf::title(uiText("系统更新","System update"),"V19");
   Shelf::text(12,35,"Wi-Fi   SPF-I-REC");
-  Shelf::text(12,57,uiText("恢复页显示密码","Key shown in recovery"));
+  Shelf::text(12,57,uiText("选择在线更新后，用手机扫码","Choose Online, then scan to join"));
   Shelf::text(12,79,"http://192.168.4.1");
   Shelf::text(12,102,rescueError?uiText("无法启动恢复程序","Recovery unavailable"):uiText("请保持供电，更新时勿关机","Keep power connected"));
-  Shelf::btn(12,131,142,50,uiText("热点更新","Wi-Fi"));
+  Shelf::btn(12,131,142,50,uiText("在线更新","Online"));
   Shelf::btn(164,131,144,50,uiText("TF 卡更新","TF card"));
   Shelf::text(12,211,"/SPFI.UPD");
   backKey();return;
  }
 
- if(screen==FIELD_TOOLS){D1::sheet(0);backKey();return;}
+ if(screen==SPLASH){Navigation::splash();return;}
+ if(Navigation::active()){Navigation::draw();return;}
  if(screen==PRINT_D1){D1::draw();if(!D1::busy()&&D1::mode!=D1::SizePanel)backKey();return;}
  if(screen==ABOUT){About::draw();backKey();return;}
  if(screen==BT_MENU){if(D1::exclusive()){memset(pixels,0,sizeof pixels);Shelf::title(uiText("蓝牙音箱","BT speaker"),"A2DP");Shelf::text(12,72,uiText("打印蓝牙正在使用","Printer is using Bluetooth."));Shelf::btn(12,121,296,48,uiText("重启后可切换到音箱","Restart to switch to speaker"));}else Speaker::draw();backKey();return;}
  if(screen==CAL){drawCalibration();return;}
- if(screen==IDLE){idleScene();return;}
- if(screen==INBOX){Shelf::draw();if(Shelf::state==Shelf::READ){rect(155,205,75,34,0);Shelf::btn(158,207,64,31,uiText("打印","Print"));}backKey();return;}
- int page=screen==MENU?0:screen==ARCHIVE?1:screen==SCAN?2:screen==IDCARD?3:screen==OPTIONS?4+muted:6;
- if(screen==LCD_MENU)page=11;
- if(screen==ARCHIVE && continuous)page=12;
- const auto bits=pages+page*9600;
- for(int i=0;i<38400;i++){
-  int pair=bits[i/4]>>(6-2*(i%4));
-  pixels[i]=((pair>>1)&1)|((pair&1)<<4);
+ if(screen==IDLE){
+  uint32_t elapsed=millis()-activity;
+  dissolve=elapsed<506?1+elapsed/22:0;
+  if(saver==StreetView)idleScene();
+  else{
+   // Hold the display stage without starting the film soundtrack or its intro.
+   if(dissolve)rect(0,0,320,240,0);
+   else memset(pixels,0,sizeof pixels);
+   if(saver==ClassicView)Film::portrait(24+(elapsed/100)%32);
+   else Film::storm(480+(elapsed%4500)*30/1000);
+  }
+  dissolve=0;
+  if(elapsed>=506)Navigation::hint(false);
+  return;
  }
+ if(screen==INBOX){Shelf::draw();if(Shelf::state==Shelf::READ){rect(155,205,75,34,0);Shelf::btn(158,207,64,31,uiText("打印","Print"));}backKey();return;}
+ int page=screen==SCAN?2:screen==IDCARD?3:11;
+ Packed::page(Packed::pagesPool,Packed::pagesIndex,page,pixels);
  uint32_t t=millis()-uiTime;
  if(englishUI)EnglishUI::page(page);
- if(screen==MENU||screen==OPTIONS)EnglishUI::switchLabel();
+
  if(screen==SCAN)monitor();
 
  backKey();
@@ -251,31 +289,23 @@ void drawUI(){
   const uint8_t swatch[]={1,3,2,5,4,7,0,0};
   for(int i=0;i<8;i++)rect(61+30*i,169,30,22,swatch[i]);
  }
- if(screen==OPTIONS){
-  About::menu();
-  rect(54,40,256,29,0);Shelf::text(58,47,muted?uiText("提示音 关","Sound off"):uiText("提示音 开","Sound on"),156);Shelf::btn(159,40,147,29,Speaker::active()?uiText("蓝牙已连接","BT connected"):uiText("蓝牙音箱","BT speaker"));
-  rect(220,84,24,12);rect(222,86,20,8,0);rect(surprises?234:223,87,8,6);
- }
+
 }
 void playFilm(bool chosen){
+ if(screen!=HOME)filmReturn=screen==ARCHIVE?ARCHIVE:IDLE;
  classic=preferred=chosen;settings.putBool("classic",preferred);restart();
 }
 void click(Point p){
- int x=p.x,y=p.y,row=(y-39)/33;
- if(screen==IDLE){
-  if(y>205)enter(MENU);
-  else if(abs(x-actorX)<81&&y>=actorY+34&&y<actorY+178)react(x,y);
-  return;
- }
+ int x=p.x,y=p.y;
+ if(screen==IDLE){enter(MENU);return;}
  if(screen==PRINT_D1&&D1::mode==D1::SizePanel){D1::tap(x,y);return;}
  if(inBackKey(p)){goBack();return;}
- if(screen==ABOUT&&x>=8&&x<204&&y>=205){rescueError=false;enter(SYSTEM_UPDATE);return;}
+ if(Navigation::active()){Navigation::tap(x,y);return;}
  if(screen==SYSTEM_UPDATE){
   if(y>=131&&y<181&&((x>=12&&x<154)||(x>=164&&x<308)))startRescue(x>=164);
   return;
  }
  if(screen==HOME)return;
- if(screen==FIELD_TOOLS){if(y>=39&&y<204){if(x<160){baseline();enter(SCAN);}else D1::open();}return;}
  if(screen==PRINT_D1){D1::tap(x,y);return;}
  if(screen==INBOX&&Shelf::state==Shelf::READ&&y>=205&&x>=158&&x<222){D1::fromBook();return;}
  if(screen==BT_MENU){if(D1::exclusive()){if(y>=121&&y<169)ESP.restart();}else Speaker::tap(x,y);return;}
@@ -289,39 +319,7 @@ void click(Point p){
   }
   return;
  }
- if((screen==MENU||screen==OPTIONS)&&x>=206&&y<39){
-  englishUI=!englishUI;settings.putBool("uiEn",englishUI);nextDraw=0;return;
- }
- if(screen==OPTIONS && y>=205){
-  if(x>=About::left && x<About::right)enter(ABOUT);
-  else if(x<104)idleStart();
-  return;
- }
- if(y>204)return;
- if(screen==SCAN){baseline();return;}
- if(y<39||row>=5)return;
- if(screen==MENU){
-  const Screen items[]={ARCHIVE,INBOX,FIELD_TOOLS,IDCARD,OPTIONS};
-  if(row==1){Shelf::launch();return;}
-
-  enter(items[row]);
- }else if(screen==ARCHIVE){
-  if(row<2)playFilm(!row);else if(row==2)idleStart();
-  else if(row==3){
-   continuous=!continuous;
-   settings.putBool("repeatFilm",continuous);
-   nextDraw=0;
-  }
- }
- else if(screen==OPTIONS){
-  if(row==0 && x>=155){enter(BT_MENU);return;}
-  if(row==0){muted=!muted;settings.putBool("mute",muted);cue(4096);}
-  if(row==1){surprises=!surprises;settings.putBool("events",surprises);}
-  if(row==2)startCal();
-  if(row==3)enter(HELP);
-  if(row==4)enter(LCD_MENU);
-  nextDraw=0;
- }
+ if(screen==SCAN&&y<205)baseline();
 }
 uint16_t rgb(int r,int g,int b){
  return ((r&248)<<8)|((g&252)<<3)|(b>>3);
@@ -334,7 +332,7 @@ uint16_t tinted(int r,int g,int b){
 static uint32_t frameCount=0;
 void render(int f){
  if(screen!=HOME)drawUI();
- else {last=f;Film::draw(classic,f);}
+ else {last=f;Film::draw(classic,f);Navigation::hint(true);}
  int ms=screen!=HOME?2000+(millis()-uiTime)%10000:classic?f*100:f*1000/30;
  bool inv=!classic&&ms>=260&&ms<1760&&(ms-260)%500<120;
  auto color=[inv](int r,int g,int b){return inv?tinted(181-r,249-g,101-b):tinted(r,g,b);};
@@ -395,7 +393,7 @@ void play(void*){
     continue;
    }
    int base=limit==4096?6400:0;
-   for(int j=0;j<128;j++)buf[2*j]=buf[2*j+1]=(128+sound[base+i+j])<<8;
+   for(int j=0;j<128;j++)buf[2*j]=buf[2*j+1]=(128+Cues::sample(base+i+j))<<8;
    size_t n;i2s_write(I2S_NUM_0,buf,sizeof buf,&n,portMAX_DELAY);
    i+=128;
   }
@@ -445,7 +443,8 @@ void penLine(Point p,int radius){
  digitalWrite(CS,HIGH);lcd.endTransaction();
 }
 void gestures(){
- static bool raw=false,held=false,consumed=false,fromHome=false;
+ static bool raw=false,held=false,consumed=false;
+ static Screen origin=HOME;
  static uint32_t sampled=0,changed=0,released=0,pressed=0;
  static Point first,tail,prev,buffer[7];
  static int count=0;
@@ -496,6 +495,7 @@ void gestures(){
    }
   }
  }
+ if(screen==MENU&&(contact||held))menuActivity=now;
  if(contact!=raw){raw=contact;changed=now;if(raw&&!held)count=0;}
  if(raw&&cur.x>10&&cur.y>10&&cur.x<4085&&cur.y<4085){
   if(count<7)buffer[count++]=cur;
@@ -504,20 +504,22 @@ void gestures(){
   if(abs(cur.x-prev.x)<520&&abs(cur.y-prev.y)<520)tail=cur;
   prev=cur;
  }
- if(held&&raw&&!consumed&&screen!=CAL&&!D1::signing()&&now-pressed>=850){
+ if(held&&raw&&!consumed&&origin==screen&&screen!=IDLE&&screen!=CAL&&screen!=SPLASH&&
+    !D1::signing()&&now-pressed>=850&&count>=2&&
+    abs(activeMap.map(tail).x-activeMap.map(first).x)<32&&
+    abs(activeMap.map(tail).y-activeMap.map(first).y)<32){
   consumed=true;pendingTap=false;
-  if(screen==HOME && calibrated){
-   classic=preferred;fromHome=false;enter(ARCHIVE);
-  }else if(!calibrated)startCal();
+  if(!calibrated)startCal();
   else goBack();
- }
- if(held&&raw&&fromHome&&consumed&&now-pressed>=3000&&screen==MENU){
-  fromHome=false;startCal();
  }
  if(raw!=held&&now-changed>=(raw?15:38)){
   held=raw;
-  if(held){pressed=now;consumed=false;fromHome=screen==HOME||screen==IDLE;return;}
-  if(consumed||count<2)return;
+  if(held){
+   origin=screen;pressed=now;consumed=guardMenuTap&&now-uiTime<300;
+   if(screen==SPLASH){consumed=true;idleStart();}
+   return;
+  }
+  if(consumed||count<2||screen!=origin)return;
   int n=count/2;
   Point p=count<3?first:Point{median3(buffer[n-1].x,buffer[n].x,buffer[n+1].x),median3(buffer[n-1].y,buffer[n].y,buffer[n+1].y)};
   if(screen==CAL){pendingTap=false;recordPoint(p);return;}
@@ -529,12 +531,14 @@ void gestures(){
    Shelf::usedAt=now;Shelf::turn(dx<0);return;
   }
   if(home&&abs(dx)>55&&abs(dx)>abs(dy)){pendingTap=false;playFilm(!classic);return;}
-  if(home&&dy<-43){pendingTap=false;enter(MENU);return;}
-  tap=activeMap.map(p);
-  if(screen==HOME&&inBackKey(tap)){pendingTap=false;goBack();return;}
-  if(home&&screen==IDLE&&((abs(tap.x-actorX)<81&&tap.y>=actorY+34&&tap.y<actorY+178)||tap.y>205)){
-   pendingTap=false;click(tap);return;
+  if(abs(dy)>42&&abs(dy)>abs(dx)){
+   if(Navigation::active()){Navigation::turn(dy<0?1:-1);return;}
+   if(screen==HOME){if(dy>0)goBack();else enter(MENU);return;}
+   if(screen==IDLE){if(dy<0)enter(MENU);return;}
   }
+  if(Navigation::active()&&(abs(dx)>34||abs(dy)>24))return;
+  tap=activeMap.map(p);
+  if(screen==IDLE){if(now-pressed<850)click(tap);return;}
   if(home){
    if(pendingTap&&now-released<430){pendingTap=false;restart();}
    else{
@@ -568,13 +572,19 @@ void setup(){
  pinMode(BL,OUTPUT);digitalWrite(BL,LOW);
  pinMode(DC,OUTPUT);pinMode(CS,OUTPUT);digitalWrite(CS,HIGH);
  settings.begin("spe1v4",false);englishUI=settings.getBool("uiEn",false);classic=preferred=settings.getBool("classic",true);
- surprises=settings.getBool("events",true);
+ saver=settings.getUChar("saver",StreetView);
+ if(saver>StormView)saver=StreetView;
+ surprises=settings.getBool("events",false);
+ Serial.printf("Saver=%u events=%d\n",saver,surprises);
+ bootFilm=settings.getBool("bootFilm",false);
+ showIdleTip=!settings.getBool("idleHint",false);
+ showFilmTip=!settings.getBool("filmHint",false);
  continuous=settings.getBool("repeatFilm",false);
  muted=settings.getBool("mute",false);
  touch.begin(25,39,32,33);pressure();
  initLCD(settings);
  for(int i=-300;i<=300;i++)beam[i+300]=roundf(20.4f*expf(-i*i/529.f));
- Shelf::testLayout();audioInit();loadMap();if(calibrated)restart();else startCal();
+ Shelf::testLayout();audioInit();loadMap();if(calibrated)enter(SPLASH);else startCal();
 }
 void loop(){
  if(!stable){
@@ -593,6 +603,7 @@ void loop(){
 
  Speaker::tick();D1::tick();
  gestures();
+ if(screen==MENU&&millis()-menuActivity>=60000)idleStart();
  static uint32_t down=0;
  bool key=!digitalRead(0);
  if(D1::busy()){down=0;key=false;}if(key&&!down)down=millis();
@@ -612,7 +623,10 @@ void loop(){
   else if(held>40)startCal();
  }
  if(screen==INBOX)Shelf::tick();
- if(screen==CAL&&millis()-uiTime>120000)restart();
+ if(screen==CAL&&calibrated&&millis()-uiTime>120000)finishCalibration();
+ if(screen==SPLASH&&millis()-uiTime>=1500){
+  if(bootFilm){filmReturn=IDLE;restart();}else idleStart();
+ }
  if(screen==HOME && photoMode){
   uint32_t elapsed=millis()-pausedAt;
   uint32_t at=pausedAt-epoch;
@@ -635,7 +649,7 @@ void loop(){
   if(continuous && !idleEvent){restart();t=0;}
   else {classic=preferred;idleStart();}
  }
- if(screen==IDLE)events();
+ if(screen==IDLE&&saver==StreetView)events();
  if(screen!=HOME){
   digitalWrite(RED,HIGH);
   if(screen==INBOX&&!Shelf::dirty){delay(2);return;}

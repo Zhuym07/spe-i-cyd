@@ -11,7 +11,7 @@ class AboutTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name)
         (self.base / "src").mkdir()
-        for name in ("main.cpp", "about.h"):
+        for name in ("main.cpp", "about.h", "navigation.h"):
             (self.base / "src" / name).write_bytes((about.root / "src" / name).read_bytes())
 
     def reject(self, name, old, new):
@@ -29,8 +29,11 @@ class AboutTest(unittest.TestCase):
         about.check_source(self.base)
 
     def test_navigation(self):
-        for call in ("About::menu();", "About::draw();", "enter(ABOUT);"):
+        for call in ("Navigation::draw();", "About::draw();", "Navigation::tap(x,y);"):
             self.reject("main.cpp", call, "/* " + call + " */")
+
+        for call in ("enter(ABOUT);", "enter(OPTIONS);", '{Credits,"关于","About"}'):
+            self.reject("navigation.h", call, "/* " + call + " */")
 
     def test_identity(self):
         for value in about.credits.values():

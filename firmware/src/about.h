@@ -5,13 +5,6 @@ constexpr char project[] = "https://github.com/Zhuym07/spf-i-cyd";
 constexpr char rednote[] = "@奶油水煮玉米粒";
 constexpr char maker[] = "@CkarFly";
 constexpr char version[] = "SPF-I v19.0.0";
-constexpr int left=112, right=216;
-void menu(){
- rect(8,209,212,31,0);
- Shelf::btn(8,210,96,28,uiText("返回待机","Standby"));
- if(englishUI)Shelf::btn(left,210,right-left,28,"About");
- else Shelf::btn(left,210,right-left,28,"关于");
-}
 void draw(){
  memset(pixels,0,sizeof pixels);
  Shelf::title(uiText("关于","About"),version);
@@ -26,6 +19,6 @@ void draw(){
  Shelf::text(16,136,"GPL-3.0-only  +  7(b) / 7(c)");
  Shelf::text(16,158,uiText("代码可依许可再分发，不提供担保","Redistribution allowed. No warranty."));
  Shelf::text(16,180,uiText("仓库内查阅 LICENSE 和 TERMS.md","See repo LICENSE and TERMS.md"));
- Shelf::btn(8,208,196,30,uiText("系统更新","System update"));
+
 }
 }

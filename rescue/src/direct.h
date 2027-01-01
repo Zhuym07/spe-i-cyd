@@ -54,7 +54,7 @@ static void receiveDirect(){
  }else if(u.status==UPLOAD_FILE_END||u.status==UPLOAD_FILE_ABORTED){
   bool ok=transfer&&u.status==UPLOAD_FILE_END&&u.totalSize==received&&finishStream();
   abortStream();transfer=false;
-  info=ok?"Verified. Restarting.":"Rejected. Upload a complete signed package.";
+  info=ok?"校验通过，设备正在重启。":"校验失败，请重新上传完整的签名更新包。";
   show(ok?"RESTARTING":"UPLOAD AGAIN",ok?100:-1);
  }
 }

@@ -10,7 +10,8 @@ void switchLabel(){
  text(englishUI?243:231,14,englishUI?"中文":"English");
 }
 void calibration(int n){
- if(!englishUI){text(96,176,"Tap +, then lift");return;}
+ // The calibration bitmap already contains the complete Chinese instructions.
+ if(!englishUI)return;
  const char* hints[]={"Tap each cross in turn","Tap the center again","Off target. Try again","Save failed. Retry"};
  rect(85,52,150,24);text(104,56,"Calibrate touch",235,0);
  rect(40,150,240,48,0);
