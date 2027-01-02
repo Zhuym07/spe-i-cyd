@@ -15,3 +15,8 @@
 /firmware/SPFI.UPD
   Content-Type: application/octet-stream
   Cache-Control: no-store, no-transform
+
+/fonts/Unicode.bin
+  Content-Type: application/octet-stream
+  Content-Disposition: attachment; filename="Unicode.bin"
+  Cache-Control: public, max-age=3600, no-transform

@@ -1,12 +1,15 @@
 #include <SD.h>
 #include <mbedtls/sha256.h>
+#include <new>
+#include "card_font.h"
 namespace Shelf {
 extern const uint8_t data[] asm("_binary_reader_bin_start");
 extern const uint8_t dataEnd[] asm("_binary_reader_bin_end");
 const uint16_t *gb=(const uint16_t*)data,*codes=gb+8178;
 constexpr int N=7544;
 const uint8_t* glyph(uint32_t c){
- auto it=std::lower_bound(codes,codes+N,c);
+ auto it=c>0xffff?codes+N:std::lower_bound(codes,codes+N,c);
+ if(it==codes+N||*it!=c){if(auto ext=CardFont::lookup(c))return ext;}
  if(it==codes+N||*it!=c)it=std::lower_bound(codes,codes+N,0x25a1);
  return (const uint8_t*)(codes+N)+32*(it-codes);
 }
@@ -17,13 +20,14 @@ void paint(int x,int y,uint32_t c,int scale=1,int ink=1){
  for(int j=0;j<16;j++)for(int i=0;i<width(c);i++)
   if(b[j*2+i/8]&(128>>(i%8)))rect(x+i*scale,y+j*scale,scale,scale,ink);
 }
-template<class F> uint32_t utf(int c,F get){
+template<class F> uint32_t utf(int c,F get,uint32_t invalid=0x25a1){
  if(c<128)return c;
  int n=c<194?0:c<224?1:c<240?2:c<245?3:0;
- if(!n)return 0x25a1;
+ if(!n)return invalid;
+ uint32_t minimum=n==1?128:n==2?2048:65536;
  uint32_t v=c&(127>>(n+1));
- while(n--){int b=get();if((b&192)!=128)return 0x25a1;v=(v<<6)|(b&63);}
- return v;
+ while(n--){int b=get();if((b&192)!=128)return invalid;v=(v<<6)|(b&63);}
+ return v<minimum||v>0x10ffff||(v>=0xd800&&v<=0xdfff)?invalid:v;
 }
 void text(int x,int y,String s,int end=314,int ink=1){
  const auto *p=(const uint8_t*)s.c_str();
@@ -95,7 +99,7 @@ void change(State next,String m=""){
  state=next;msg=m;dirty=true;nextDraw=0;usedAt=millis();
 }
 void close(){
- file.close();if(mounted){SD.end();mounted=false;}
+ file.close();CardFont::stop();if(mounted){SD.end();mounted=false;}
  input="";first="";count=0;
 }
 void (*onExit)()=nullptr;
@@ -127,6 +131,7 @@ void mount(){
  listDir("/");
  if(SD.exists("/Books"))listDir("/Books");
  if(!count){change(EMPTY,uiText("未找到 TXT 文件","No TXT files found"));return;}
+ CardFont::start();
  std::sort(files,files+count);
  Record last;
  uint32_t recent=loadRecord("recent",last)?last.value.pos:settings.getUInt("recent10",0);
@@ -147,7 +152,16 @@ int take(){
 }
 int code(){
  int a=take();if(a<0)return -1;
- if(enc>=2){int b=take();if(b<0)return -1;return enc==2?a+256*b:b+256*a;}
+ if(enc>=2){
+  int b=take();if(b<0)return -1;
+  int hi=enc==2?a+256*b:b+256*a;
+  if(hi<0xd800||hi>0xdfff)return hi;
+  if(hi>=0xdc00)return 0x25a1;
+  uint32_t saved=cursor;int x=take(),y=take();
+  int lo=enc==2?x+256*y:y+256*x;
+  if(x<0||y<0||lo<0xdc00||lo>0xdfff){cursor=saved;return 0x25a1;}
+  return 0x10000+((hi-0xd800)<<10)+(lo-0xdc00);
+ }
  if(enc==1&&a>=128){
   int b=take();return a>=161&&a<=247&&b>=161&&b<=254?gb[(a-161)*94+b-161]:0x25a1;
  }
@@ -222,7 +236,7 @@ void openBook(int i){
   cursor=0;
   while(cursor<min(4096u,limit)){
    int ch=take();if(ch<0)break;
-   if(ch>=128&&utf(ch,take)==0x25a1){enc=1;break;}
+   if(ch>=128&&utf(ch,take,0xffffffffu)==0xffffffffu){enc=1;break;}
   }
  }
  if(failed||limit<=base){failed=false;file.close();change(LIST,uiText("无可读内容","No readable text"));return;}

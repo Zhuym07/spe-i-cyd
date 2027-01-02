@@ -32,3 +32,6 @@ The bootloader uses ESP-IDF 5.4.1 under Apache-2.0. See [boot/LICENSE-IDF](boot/
 ## Menu lettering
 
 The large menu lettering uses rasterized glyphs from [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font/releases/tag/2026.11.10), 12px monospaced Simplified Chinese, Copyright (c) 2022 TakWolf. See [SIL OFL 1.1 and upstream notices](firmware/FUSION-OFL.txt). Rebuild with `python tools/menu_art.py path/to/fusion-pixel-font-12px-monospaced-ttf-v2026.11.10.zip` and Pillow.
+
+## Optional card font
+SPF-I Pocket 16 (site/fonts/Unicode.bin) repacks the [GNU Unifont 16.0.04 combined bitmap release](https://unifoundry.com/pub/unifont/unifont-16.0.04/font-builds/unifont_all-16.0.04.hex.gz) into indexed cells with centered narrow non-ASCII glyphs. See [authors and SIL OFL 1.1](site/fonts/OFL.txt), also embedded in the file. Source SHA-256: 20e8b505f602488697979eefc69857f7f6106bceab702f5ac559f4f84e0e7494.
