@@ -4,7 +4,7 @@ namespace About {
 constexpr char project[] = "https://github.com/Zhuym07/spf-i-cyd";
 constexpr char rednote[] = "@奶油水煮玉米粒";
 constexpr char maker[] = "@CkarFly";
-constexpr char version[] = "SPF-I v19.1.0";
+constexpr char version[] = "SPF-I v19.1.1";
 void draw(){
  memset(pixels,0,sizeof pixels);
  Shelf::title(uiText("关于","About"),version);

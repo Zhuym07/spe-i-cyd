@@ -73,7 +73,7 @@ async function download(name,format){
 }
 async function load(){
  manifest=await download('v19.json','json');
- if(manifest?.version!=='19.1.0')throw new FirmwareError(tr('固件清单版本不符，请刷新本页。','Manifest version mismatch. Reload the page.'));
+ if(manifest?.version!=='19.1.1')throw new FirmwareError(tr('固件清单版本不符，请刷新本页。','Manifest version mismatch. Reload the page.'));
  bytes=new Uint8Array(await download('spf-i-v19.bin','arrayBuffer'));
  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
  if(sha!==manifest.sha256||bytes.length!==manifest.size||bytes[65536]!==233||!Number.isInteger(manifest.appSize)||manifest.appSize<1024||manifest.appSize>0x2a0000||bytes[0x2b0000]!==233||bytes.length>0x3b8000)throw new FirmwareError(tr('固件校验失败，已停止。请刷新本页后重试。','Firmware verification failed. Reload and retry.'));
