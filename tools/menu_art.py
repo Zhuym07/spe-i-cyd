@@ -43,6 +43,7 @@ def make():
  font=ImageFont.truetype(io.BytesIO(z.read('fusion-pixel-12px-monospaced-zh_hans.ttf')),12)
  nav=(p/'navigation.h').read_text(encoding='utf8')
  chars=set(''.join(re.findall(r'"([^"\n]*)"',nav))+'基金会联络器返回0123456789 /ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz')
+ chars.update("跟随手机自动校时参与统计更换无线网络连接手动校时UTC+-:")
  chars=sorted(c for c in chars if ord(c)>=32 and ord(c)<65536)
  data=bytearray()
  for c in chars:

@@ -11,7 +11,7 @@ from struct import unpack_from
 root = Path(env.subst("$PROJECT_DIR"))
 font = (root.parent / "firmware/reader.bin").read_bytes()
 codes = unpack_from("<7544H", font, 8178*2)
-chars = sorted({ord(c) for c in (root / "src/display.h").read_text(encoding="utf8") if ord(c)>127})
+chars = sorted({ord(c) for c in ((root / "src/display.h").read_text(encoding="utf8") + (root.parent / "shared/join.h").read_text(encoding="utf8")) if ord(c)>127})
 bits = []
 for cp in chars:
     offset = (8178+7544)*2 + 32*codes.index(cp)

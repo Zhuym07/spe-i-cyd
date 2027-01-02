@@ -2,6 +2,7 @@
 // SPF-I print terminal 2026-12-31. GPL-3.0-only. See TERMS.md.
 #pragma once
 #include <WiFi.h>
+#include "../../shared/device_web.h"
 #include <WebServer.h>
 #include <esp_spp_api.h>
 #include <sys/time.h>
@@ -163,7 +164,7 @@ volatile uint32_t handle=0;
 bool own=false,book=false,testOnly=false,discover=false,ap=false;
 int kind=0,offset=0,batch=0,tries=0,channels=0,strong=-127,phase=0,values[14],used=0;
 uint32_t due=0,deadline=0,second=0,seq=0,started=0,apEnd=0;
-String note,guest,body,stamp,pwd;
+String note,guest,body,stamp;
 WebServer web(80);
 bool busy(){return mode==Running;}
 bool exclusive(){return own;}
@@ -361,26 +362,27 @@ void wideBand(){
   for(int x=0;x<576;x++){int u=x*2/3;if(row[u/8]&(128>>(u%8)))out[x/8]|=128>>(x%8);}
  }
 }
-void stopAP(){if(ap){web.stop();WiFi.softAPdisconnect(true);WiFi.mode(WIFI_OFF);ap=false;}}
+void stopAP(){if(ap){Join::stop();web.stop();WiFi.softAPdisconnect(true);WiFi.mode(WIFI_OFF);ap=false;}}
 void setClock(uint32_t epoch){
  if(epoch>1700000000&&epoch<2147483647){timeval tv={(time_t)epoch,0};settimeofday(&tv,nullptr);}
 }
 void phone(){
  if(!own&&btStarted()){mode=Result;status(uiText("请重启后先开手机投稿","Restart, then open phone upload"));return;}
- pwd=String(10000000+esp_random()%90000000);
- if(!WiFi.mode(WIFI_AP)||!WiFi.softAP("SPF-I-PRINT",pwd.c_str(),1,false,1)){mode=Result;status(uiText("热点开启失败","Hotspot failed"));return;}
+ if(!Join::begin('P')){mode=Result;status(uiText("热点开启失败","Hotspot failed"));return;}
  static bool registered=false;
  if(!registered){
  web.on("/",HTTP_GET,[](){
- String page=R"HTML(<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><style>body{background:#ebe7d7;color:#192624;margin:8%;font:16px monospace;max-width:32em}h1{font:italic bold 42px Georgia;border-block:3px double;padding:14px 0}input,textarea,button,select{display:block;width:100%;font:inherit;box-sizing:border-box;padding:12px;margin:7px 0 20px;background:transparent;border:1px solid}button{background:#192624;color:white}</style>SPF-I &nbsp; / &nbsp; FIELD SUPPLY<h1>Dispatch*</h1><form method=post action=/send onsubmit="this.utc.value=Math.floor(Date.now()/1000)"><input type=hidden name=utc>01 / FORMAT<select name=k><option value=0>Constellation — Pass</option><option value=1>Resonance — Wi-Fi</option><option value=2>The Storm</option><option value=3>Telegram — Text</option></select>02 / VISITOR<input name=n maxlength=11 placeholder="Name">03 / TEXT (Telegram only)<textarea name=m rows=5 maxlength=240></textarea><button>Send to SPF-I →</button></form>LOCAL ONLY · Confirm on device)HTML";page.replace("value="+String(kind)+">","value="+String(kind)+" selected>");web.send(200,"text/html; charset=utf-8",page);});
+ if(!Join::local(web)){Join::redirect(web);return;}
+ String page=DeviceWeb::head;page+=R"HTML(FIELD SUPPLY</header><h1>Dispatch*</h1><form method=post action=/send onsubmit="this.utc.value=Math.floor(Date.now()/1000)"><input type=hidden name=utc>01 / FORMAT<select name=k><option value=0>Constellation — Pass</option><option value=1>Resonance — Wi-Fi</option><option value=2>The Storm</option><option value=3>Telegram — Text</option></select>02 / VISITOR<input name=n maxlength=11 placeholder="Name">03 / TEXT (Telegram only)<textarea name=m rows=5 maxlength=240></textarea><button>Send to SPF-I →</button></form>LOCAL ONLY · Confirm on device)HTML";page.replace("value="+String(kind)+">","value="+String(kind)+" selected>");web.send(200,"text/html; charset=utf-8",page);});
  web.on("/send",HTTP_POST,[](){
+ if(!Join::local(web)){Join::redirect(web);return;}
  String n=web.arg("n"),m=web.arg("m");int k=web.arg("k").toInt();
  int rows=1;for(int i=0;i<m.length();i++)if(m[i]=='\n')rows++;
  if(mode!=Phone||k<0||k>3||n.length()>33||n.indexOf('\n')>=0||m.length()>720||rows>14||(k==3&&!m.length())){web.send(400,"text/plain","Check length or format.");return;}
  guest=n;kind=k;body=k==3?m:"";setClock(web.arg("utc").toInt());
  web.send(200,"text/plain","Received. Confirm on SPF-I. Wi-Fi will close.");Serial.println("D1 received mobile draft");mode=Preview;apEnd=millis()+1500;nextDraw=0;
  });registered=true;}
- web.begin();mode=Phone;ap=true;apEnd=millis()+300000;status("AP ready");
+ Join::portal(web);web.begin();mode=Phone;ap=true;apEnd=millis()+300000;status("AP ready");
 }
 void done(String s,bool ok=false){
  if(!sketch){eraseInk();releaseUndo();}
@@ -587,8 +589,7 @@ void draw(){
   text(15,46,names[kind]);btn(12,76,295,51,kind==3?uiText("收件箱  /  选页打印","Inbox / Print a page"):uiText("本机生成","Generate here"));
   btn(12,139,295,54,uiText("手机投稿  /  Wi-Fi","Phone upload / Wi-Fi"));
  }else if(mode==Phone){
-  text(12,45,"Wi-Fi   SPF-I-PRINT");text(12,79,"PASS    "+pwd);text(12,114,"http://192.168.4.1");
-  text(12,157,uiText("手机连接后打开网址","Open this URL on your phone."));text(12,182,uiText("五分钟后自动关闭","Closes after five minutes."));
+  joinScreen(uiText("手机投稿","Phone upload"));
  }else if(mode==Config){
   text(14,40,known()?deviceLabel():uiText("请先搜索打印机","Search for a printer first"));if(known())text(14,60,mac(addr));
   btn(12,81,293,40,uiText("搜索蓝牙打印机","Find Bluetooth printers"));btn(12,125,293,39,uiText("配对测试  /  不走纸","Test pairing / No paper feed"));
@@ -664,7 +665,7 @@ void tick(){
  }else if(mode!=Found)lookup=0;
  if(second&&int32_t(millis()-second)>=0){second=0;cue(4096);}
  if(ap&&screen!=PRINT_D1)stopAP();
- if(ap){if(int32_t(millis()-apEnd)>=0){stopAP();if(mode==Phone)mode=Menu;}else web.handleClient();}
+ if(ap){if(int32_t(millis()-apEnd)>=0){stopAP();if(mode==Phone)mode=Menu;}else {Join::tick();web.handleClient();}}
  if(busy())advance();
 }
 }

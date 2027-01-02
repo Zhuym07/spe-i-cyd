@@ -15,34 +15,7 @@ static const uint8_t glyphs[][5]={
 };
 static uint8_t canvas[240][40];
 static String password;
-static constexpr char apName[]="SPF-I-REC";
-static constexpr int qrLeft=5,qrTop=36,qrBox=148;
-static bool qrReady;
-static void drawJoinCode(esp_qrcode_handle_t code){
- const int n=esp_qrcode_get_size(code);
- if(n<=0||n>29)return;
- const int offset=(qrBox-4*n)/2;
- for(int y=0;y<n;y++)for(int x=0;x<n;x++){
-  if(!esp_qrcode_get_module(code,x,y))continue;
-  for(int j=0;j<4;j++)for(int i=0;i<4;i++){
-   int col=qrLeft+offset+4*x+i;
-   canvas[qrTop+offset+4*y+j][col/8]|=1<<(col%8);
-  }
- }
- qrReady=true;
-}
-static bool joinCode(){
- // Both the fixed SSID and the random base32 password are delimiter-free.
- char payload[64];
- int len=snprintf(payload,sizeof payload,"WIFI:T:WPA;S:%s;P:%s;;",apName,password.c_str());
- if(len<=0||len>=int(sizeof payload))return false;
- esp_qrcode_config_t cfg=ESP_QRCODE_CONFIG_DEFAULT();
- cfg.display_func=drawJoinCode;
- cfg.max_qrcode_version=3;
- cfg.qrcode_ecc_level=ESP_QRCODE_ECC_MED;
- qrReady=false;
- return esp_qrcode_generate(&cfg,payload)==ESP_OK&&qrReady;
-}
+#include "../../shared/join.h"
 #include "update_glyphs.h"
 static bool english=false,repair=false;
 static const char* tr(const char* cn,const char* en){return english?en:cn;}
@@ -68,16 +41,8 @@ static void label(int x,int y,const char *s){
   }
  }
 }
-enum Symbol {Camera,Wireless,Browser,Power};
-static void icon(int x,int y,Symbol kind){
- static constexpr uint16_t rows[][12]={
-  {0x0f0,0x198,0xfff,0x801,0x8f1,0x909,0x909,0x909,0x8f1,0x801,0xfff,0},
-  {0,0x1f8,0x606,0x801,0x0f0,0x30c,0x402,0x0f0,0x108,0,0x060,0x060},
-  {0xfff,0x801,0xab1,0x801,0xfff,0x801,0x801,0x801,0x801,0x801,0xfff,0},
-  {0x108,0x108,0x108,0x7fe,0x402,0x402,0x402,0x204,0x1f8,0x060,0x060,0x060}
- };
- for(int j=0;j<12;j++)for(int i=0;i<12;i++)if(rows[kind][j]&(2048>>i))
-  for(int k=0;k<4;k++)dotAt(x+2*i+k%2,y+2*j+k/2);
+static void fillDots(int x,int y,int w,int h){
+ for(int i=0;i<w;i++)for(int j=0;j<h;j++)dotAt(x+i,y+j);
 }
 static const char* statusText(const char *msg){
  if(english)return msg;
@@ -99,18 +64,12 @@ static void show(const char *msg,int pct=-1){
  label(102,8,repair?tr("系统修复","SYSTEM REPAIR"):tr("系统更新","SYSTEM UPDATE"));
  const bool entry=password.length()&&pct<0&&
    (!strcmp(msg,"TF CARD READY")||!strcmp(msg,"DIRECT UPLOAD"));
- const bool join=entry&&joinCode();
- if(join){
-  icon(161,46,Camera);
-  label(193,49,tr("用相机扫码","SCAN QR"));
-  label(194,76,tr("或","OR"));
-  icon(161,102,Wireless);
-  label(193,104,tr("手动连接","JOIN WI-FI"));
-  label(162,130,apName);
-  label(162,154,password.c_str());
+ const bool join=entry&&Join::modules;
+ if(entry){
+  Join::draw(english,fillDots,label);
  }else if(password.length()&&pct<0){
-  label(12,50,entry?tr("请手动连接无线网络","JOIN WI-FI"):statusText(msg));
-  icon(14,83,Wireless);label(52,87,apName);
+  label(12,50,statusText(msg));
+  Join::icon(14,83,Join::Wireless,fillDots);label(52,87,Join::name);
   label(15,127,tr("密码","KEY"));label(71,127,password.c_str());
  }else{
   label(18,85,statusText(msg));
@@ -119,10 +78,10 @@ static void show(const char *msg,int pct=-1){
   }
  }
  if(password.length()&&pct<0){
-  icon(12,184,Browser);label(45,186,"HTTP://192.168.4.1");
+  if(!entry)label(45,186,"HTTP://192.168.4.1");
   label(12,216,repair?tr("请连接设备并完成修复","CONNECT TO REPAIR"):tr("按 BOOT 返回应用","BOOT / EXIT"));
  }else{
-  icon(12,206,Power);label(48,210,tr("请保持供电","KEEP POWER CONNECTED"));
+  Join::icon(12,206,Join::Power,fillDots);label(48,210,tr("请保持供电","KEEP POWER CONNECTED"));
  }
  lcd.beginTransaction(SPISettings(20000000,MSBFIRST,SPI_MODE0));
  digitalWrite(CS,LOW);window(320,240);
@@ -132,7 +91,7 @@ static void show(const char *msg,int pct=-1){
   for(int x=0;x<320;x++){
    bool ink=(canvas[y][x/8]>>(x%8))&1;
    if(y<32||(y>=189&&y<196&&x>=12&&x<12+296*pct/100))ink=!ink;
-   bool inCode=join&&x>=qrLeft&&x<qrLeft+qrBox&&y>=qrTop&&y<qrTop+qrBox;
+   bool inCode=join&&x>=Join::left&&x<Join::left+Join::box&&y>=Join::top&&y<Join::top+Join::box;
    row[x]=__builtin_bswap16(inCode?(ink?0x0000:0xffff):(ink?0x10e3:0xaf4b));
   }
   lcd.writeBytes((uint8_t*)row,sizeof row);

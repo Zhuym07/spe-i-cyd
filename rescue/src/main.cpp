@@ -1,5 +1,7 @@
 // SPF-I recovery, GPL-3.0-only, Zhuym07 / CkarFly
 #include <Arduino.h>
+#include <DNSServer.h>
+#include "../../shared/device_web.h"
 #include <SD.h>
 #include <WiFi.h>
 #include <WebServer.h>
@@ -89,17 +91,8 @@ void page(){
  idleSince=millis();
  String html;
  html.reserve(5300);
- html+=R"HTML(<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>SPF-I · 系统更新</title>
-<style>
-*{box-sizing:border-box}body{margin:0 auto;padding:24px 18px;background:#eef1e4;color:#182e26;max-width:480px;font:16px/1.55 system-ui,sans-serif}
-header,footer{font:12px monospace;letter-spacing:1px}header{background:#173b31;color:#d6f49d;display:flex;justify-content:space-between;padding:10px 14px}
-h1{font-size:25px;margin:20px 0 4px}p{font-size:14px;margin:6px 0 14px}small,footer{color:#4b6155}label{font-weight:600;display:block;margin-top:12px}
-button,input{background:#fff;border:1px solid #859988;color:inherit;border-radius:5px;padding:11px;font:inherit;margin:5px 0;width:100%}
-button{background:#183d31;color:#fff;border:0;font-weight:600;margin-top:15px}button:active{opacity:.8}
-button.alt{background:none;color:#183d31;border:1px solid #859988}
-details{margin-top:18px;padding:14px 0;border-block:1px solid #bcc8b7}summary{cursor:pointer;font-weight:600}
-aside{background:#dbe9c1;padding:12px;margin:14px 0}footer{margin-top:24px;letter-spacing:0;line-height:1.65}
-</style><header><b>SPF-I</b><span>SYSTEM UPDATE</span></header>)HTML";
+ html+=DeviceWeb::head;
+ html+="SYSTEM UPDATE</header><style>details,footer{margin-top:18px}summary{cursor:pointer}.alt{background:none;color:inherit}aside{background:#dbe9c1;padding:12px}</style>";
  if(info.length())html+="<aside role=status>"+info+"</aside>";
  if(!reboot){
   if(!ready){
@@ -159,17 +152,11 @@ void setup(){
   else if(pending==2&&check(localPath,true))return;
   info="未找到可用更新包，请检查文件或改用在线更新。";
  }
- String pass;
-
- WiFi.persistent(false);WiFi.mode(WIFI_AP);
- {
-  pass="";for(int i=0;i<12;i++)pass+="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[esp_random()%32];
- }
- password=pass;
+ if(!Join::begin('R')){led(4);delay(5000);ESP.restart();}
+ password=Join::key;
  // The browser posts a fresh session token automatically. Never send the AP key in HTML.
  for(int i=0;i<16;i++)formToken+=String(esp_random()&255,HEX);
  if(repair&&!info.length())info="上次启动或更新未完成，请重新安装更新。";
- if(!WiFi.softAP(apName,pass.c_str(),1,false,1)){led(4);delay(5000);ESP.restart();}
  show(mounted?"TF CARD READY":"DIRECT UPLOAD");
  Portal::start();
  web.on("/",HTTP_GET,page);

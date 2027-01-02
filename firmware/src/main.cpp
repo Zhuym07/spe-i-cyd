@@ -1,5 +1,6 @@
 // GPL-3.0-only. Original SPF-I code by Zhuym07 / CkarFly. See TERMS.md for GPL 7(b), 7(c).
 #include <Arduino.h>
+#include <DNSServer.h>
 #include <Preferences.h>
 #include <esp_ota_ops.h>
 bool rescueError=false;
@@ -78,8 +79,8 @@ void togglePhoto(uint32_t now){
 }
 
 TaskHandle_t player=nullptr;
-enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP,LCD_MENU,BT_MENU,ABOUT,PRINT_D1,SPLASH,SYSTEM_UPDATE,SOUND_MENU,SAVER_MENU};
-enum Saver : uint8_t {StreetView,ClassicView,StormView};
+enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP,LCD_MENU,BT_MENU,ABOUT,PRINT_D1,SPLASH,SYSTEM_UPDATE,SOUND_MENU,SAVER_MENU,NET_MENU,CLOCK_SET};
+enum Saver : uint8_t {StreetView,ClassicView,StormView,ClockView};
 uint8_t saver=StreetView;
 Screen screen=HOME;
 bool muted=false;
@@ -156,6 +157,14 @@ inline const char* uiText(const char* zh,const char* en){return englishUI?en:zh;
 #include "english.h"
 namespace D1 {bool exclusive();}
 #include "speaker.h"
+#include "../../shared/join.h"
+static void joinScreen(const char *title){
+ memset(pixels,0,sizeof pixels);
+ Shelf::title(title,"SPF-I");
+ Join::draw(englishUI,[](int x,int y,int w,int h){rect(x,y,w,h);},
+  [](int x,int y,const char *s){Shelf::text(x,y,s,320);});
+ Shelf::text(12,215,uiText("五分钟后关闭","Closes in 5 min"),216);
+}
 #include "d1.h"
 #include "about.h"
 #include "scene.h"
@@ -225,7 +234,11 @@ void backKey(){
  for(int i=0;i<6;i++)rect(237+i,223-i,2,2,0),rect(237+i,223+i,2,2,0);
 }
 bool inBackKey(Point p){return p.x>=220 && p.y>=205;}
+#include "desk_clock.h"
+#include "net_time.h"
 void goBack(){
+ if(screen==CLOCK_SET){enter(NET_MENU);return;}
+ if(screen==NET_MENU){NetTime::back();return;}
  if(screen==HOME){classic=preferred;if(filmReturn==ARCHIVE)enter(ARCHIVE);else idleStart();return;}
  if(screen==SYSTEM_UPDATE||screen==SOUND_MENU||screen==SAVER_MENU){enter(OPTIONS);return;}
  if(screen==BT_MENU){enter(SOUND_MENU);return;}
@@ -237,12 +250,13 @@ void goBack(){
 }
 #include "navigation.h"
 void drawUI(){
+ if(screen==CLOCK_SET){Desk::draw();return;}
+ if(screen==NET_MENU){NetTime::draw();backKey();return;}
  if(screen==SYSTEM_UPDATE){
   memset(pixels,0,sizeof pixels);
   Shelf::title(uiText("系统更新","System update"),"V19");
-  Shelf::text(12,35,"Wi-Fi   SPF-I-REC");
-  Shelf::text(12,57,uiText("选择在线更新后，用手机扫码","Choose Online, then scan to join"));
-  Shelf::text(12,79,"http://192.168.4.1");
+  Shelf::text(12,45,uiText("在线更新","Online update"));
+  Shelf::text(12,70,uiText("重启后用手机相机扫码","Scan with your phone after restart"));
   Shelf::text(12,102,rescueError?uiText("无法启动恢复程序","Recovery unavailable"):uiText("请保持供电，更新时勿关机","Keep power connected"));
   Shelf::btn(12,131,142,50,uiText("在线更新","Online"));
   Shelf::btn(164,131,144,50,uiText("TF 卡更新","TF card"));
@@ -253,13 +267,14 @@ void drawUI(){
  if(screen==SPLASH){Navigation::splash();return;}
  if(Navigation::active()){Navigation::draw();return;}
  if(screen==PRINT_D1){D1::draw();if(!D1::busy()&&D1::mode!=D1::SizePanel)backKey();return;}
- if(screen==ABOUT){About::draw();backKey();return;}
+ if(screen==ABOUT){About::draw();Shelf::text(16,213,NetTime::serial);backKey();return;}
  if(screen==BT_MENU){if(D1::exclusive()){memset(pixels,0,sizeof pixels);Shelf::title(uiText("蓝牙音箱","BT speaker"),"A2DP");Shelf::text(12,72,uiText("打印蓝牙正在使用","Printer is using Bluetooth."));Shelf::btn(12,121,296,48,uiText("重启后可切换到音箱","Restart to switch to speaker"));}else Speaker::draw();backKey();return;}
  if(screen==CAL){drawCalibration();return;}
  if(screen==IDLE){
   uint32_t elapsed=millis()-activity;
   dissolve=elapsed<506?1+elapsed/22:0;
   if(saver==StreetView)idleScene();
+  else if(saver==ClockView){dissolve=0;Desk::draw();}
   else{
    // Hold the display stage without starting the film soundtrack or its intro.
    if(dissolve)rect(0,0,320,240,0);
@@ -268,7 +283,7 @@ void drawUI(){
    else Film::storm(480+(elapsed%4500)*30/1000);
   }
   dissolve=0;
-  if(elapsed>=506)Navigation::hint(false);
+  if(elapsed>=506&&saver!=ClockView)Navigation::hint(false);
   return;
  }
  if(screen==INBOX){Shelf::draw();if(Shelf::state==Shelf::READ){rect(155,205,75,34,0);Shelf::btn(158,207,64,31,uiText("打印","Print"));}backKey();return;}
@@ -300,6 +315,7 @@ void click(Point p){
  if(screen==IDLE){enter(MENU);return;}
  if(screen==PRINT_D1&&D1::mode==D1::SizePanel){D1::tap(x,y);return;}
  if(inBackKey(p)){goBack();return;}
+ if(screen==NET_MENU){NetTime::tap(x,y);return;}
  if(Navigation::active()){Navigation::tap(x,y);return;}
  if(screen==SYSTEM_UPDATE){
   if(y>=131&&y<181&&((x>=12&&x<154)||(x>=164&&x<308)))startRescue(x>=164);
@@ -307,7 +323,7 @@ void click(Point p){
  }
  if(screen==HOME)return;
  if(screen==PRINT_D1){D1::tap(x,y);return;}
- if(screen==INBOX&&Shelf::state==Shelf::READ&&y>=205&&x>=158&&x<222){D1::fromBook();return;}
+ if(screen==INBOX&&Shelf::state==Shelf::READ&&y>=205&&x>=158&&x<222){if(NetTime::running){NetTime::cancel=true;return;}D1::fromBook();return;}
  if(screen==BT_MENU){if(D1::exclusive()){if(y>=121&&y<169)ESP.restart();}else Speaker::tap(x,y);return;}
  if(screen==INBOX){Shelf::click(x,y);return;}
  if(screen==LCD_MENU){
@@ -344,11 +360,18 @@ void render(int f){
   float v=min(i,255)*power/255;
   ramp[i]=color(167*v,226*v,88*v);
  }
+ if(((screen==IDLE&&saver==ClockView)||screen==CLOCK_SET)){
+  // Reuse the LCD ramp and ink so the clock follows the green setting.
+  colors[2]=ramp[255];
+  colors[3]=colors[4];colors[4]=colors[7];
+  colors[5]=colors[6];colors[6]=colors[1];colors[7]=colors[3];
+ }
  int line=screen==INBOX||screen==PRINT_D1?299:f*117/30%300;
  if(screen==PRINT_D1){
   colors[4]=tinted(127,180,69);colors[5]=tinted(88,134,51);
   colors[6]=tinted(49,84,35);
  }
+ bool qrVisible=Join::modules&&((screen==NET_MENU&&NetTime::ap)||(screen==PRINT_D1&&D1::mode==D1::Phone));
  lcd.beginTransaction(SPISettings(preset==AUTO_LCD?27000000:20000000,MSBFIRST,SPI_MODE0));
  digitalWrite(CS,LOW);
  window(320,240);
@@ -361,7 +384,8 @@ void render(int f){
     int distance=(x-155)*(x-155)+(row-81)*(row-81);
     int shade=255-((distance*135+32768)>>16);
     if(!(row&1))shade-=(shade*18+500)/1000;
-    strip[320*j+x]=k?colors[k]:ramp[shade+b];
+    bool code=qrVisible&&unsigned(x-Join::left)<Join::box&&unsigned(row-Join::top)<Join::box;
+    strip[320*j+x]=code?(k?0:0xffff):(k?colors[k]:ramp[shade+b]);
    }
   }
   for(auto &v:strip)v=__builtin_bswap16(v);
@@ -504,7 +528,8 @@ void gestures(){
   if(abs(cur.x-prev.x)<520&&abs(cur.y-prev.y)<520)tail=cur;
   prev=cur;
  }
- if(held&&raw&&!consumed&&origin==screen&&screen!=IDLE&&screen!=CAL&&screen!=SPLASH&&
+ if(held&&raw&&!consumed&&origin==screen&&
+    (screen!=IDLE||saver==ClockView)&&screen!=CAL&&screen!=SPLASH&&
     !D1::signing()&&now-pressed>=850&&count>=2&&
     abs(activeMap.map(tail).x-activeMap.map(first).x)<32&&
     abs(activeMap.map(tail).y-activeMap.map(first).y)<32){
@@ -530,7 +555,11 @@ void gestures(){
   if(screen==INBOX&&Shelf::state==Shelf::READ&&abs(dx)>55&&abs(dx)>abs(dy)){
    Shelf::usedAt=now;Shelf::turn(dx<0);return;
   }
-  if(home&&abs(dx)>55&&abs(dx)>abs(dy)){pendingTap=false;playFilm(!classic);return;}
+  if(screen==CLOCK_SET){
+  if(abs(dx)<30&&abs(dy)<30)Desk::press(b.x,b.y);
+  return;
+ }
+ if(home&&abs(dx)>55&&abs(dx)>abs(dy)){pendingTap=false;playFilm(!classic);return;}
   if(abs(dy)>42&&abs(dy)>abs(dx)){
    if(Navigation::active()){Navigation::turn(dy<0?1:-1);return;}
    if(screen==HOME){if(dy>0)goBack();else enter(MENU);return;}
@@ -538,7 +567,11 @@ void gestures(){
   }
   if(Navigation::active()&&(abs(dx)>34||abs(dy)>24))return;
   tap=activeMap.map(p);
-  if(screen==IDLE){if(now-pressed<850)click(tap);return;}
+  if(screen==IDLE){
+   if(now-pressed<850)click(tap);
+   else if(saver==ClockView)enter(MENU);
+   return;
+  }
   if(home){
    if(pendingTap&&now-released<430){pendingTap=false;restart();}
    else{
@@ -573,7 +606,7 @@ void setup(){
  pinMode(DC,OUTPUT);pinMode(CS,OUTPUT);digitalWrite(CS,HIGH);
  settings.begin("spe1v4",false);englishUI=settings.getBool("uiEn",false);classic=preferred=settings.getBool("classic",true);
  saver=settings.getUChar("saver",StreetView);
- if(saver>StormView)saver=StreetView;
+ if(saver>ClockView)saver=StreetView;
  surprises=settings.getBool("events",false);
  Serial.printf("Saver=%u events=%d\n",saver,surprises);
  bootFilm=settings.getBool("bootFilm",false);
@@ -582,9 +615,9 @@ void setup(){
  continuous=settings.getBool("repeatFilm",false);
  muted=settings.getBool("mute",false);
  touch.begin(25,39,32,33);pressure();
- initLCD(settings);
+ initLCD(settings);NetTime::init();
  for(int i=-300;i<=300;i++)beam[i+300]=roundf(20.4f*expf(-i*i/529.f));
- Shelf::testLayout();audioInit();loadMap();if(calibrated)enter(SPLASH);else startCal();
+ Shelf::testLayout();audioInit();loadMap();if(!calibrated)startCal();else if(saver==ClockView)idleStart();else enter(SPLASH);
 }
 void loop(){
  if(!stable){
@@ -601,7 +634,7 @@ void loop(){
   }else if(millis()-trialStart>30000)esp_restart();
  }
 
- Speaker::tick();D1::tick();
+ Speaker::tick();D1::tick();NetTime::tick();
  gestures();
  if(screen==MENU&&millis()-menuActivity>=60000)idleStart();
  static uint32_t down=0;
@@ -625,7 +658,7 @@ void loop(){
  if(screen==INBOX)Shelf::tick();
  if(screen==CAL&&calibrated&&millis()-uiTime>120000)finishCalibration();
  if(screen==SPLASH&&millis()-uiTime>=1500){
-  if(bootFilm){filmReturn=IDLE;restart();}else idleStart();
+  if(bootFilm&&saver!=ClockView){filmReturn=IDLE;restart();}else idleStart();
  }
  if(screen==HOME && photoMode){
   uint32_t elapsed=millis()-pausedAt;
@@ -654,7 +687,8 @@ void loop(){
   digitalWrite(RED,HIGH);
   if(screen==INBOX&&!Shelf::dirty){delay(2);return;}
   if(!nextDraw||(!D1::signing()&&!(screen==PRINT_D1&&D1::mode==D1::SizePanel)&&int32_t(millis()-nextDraw)>=0)){
-   nextDraw=millis()+(screen==IDLE||screen==SCAN?66:150);render(0);backlight(true);
+   bool desk=((screen==IDLE&&saver==ClockView)||screen==CLOCK_SET)&&millis()-activity>=506;
+   nextDraw=millis()+(desk?250:(screen==IDLE||screen==SCAN?66:150));render(0);backlight(true);
   }
   delay(1);return;
  }

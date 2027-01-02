@@ -3,7 +3,7 @@ void playFilm(bool);
 namespace Navigation {
 enum Action {Films,Inbox,Printer,Scan,Card,Settings,Classic,Storm,Repeat,AutoPlay,
  Display,Sound,Events,Language,Calibrate,Update,Guide,Credits,Tone,SpeakerLink,
- Report,Ticket,Warning,Drawing,Message,PrinterSetup,SaverSettings,Street,Portrait,Rain};
+ Report,Ticket,Warning,Drawing,Message,PrinterSetup,SaverSettings,Street,Portrait,Rain,DeskClock,Network};
 struct Item {Action action;const char *zh,*en;};
 const Item mainList[]={
  {Films,"动画档案","Animations"},{Inbox,"收件箱","Inbox"},
@@ -11,12 +11,13 @@ const Item mainList[]={
  {Card,"身份卡","ID card"},{Settings,"设置","Settings"}};
 const Item options[]={
  {Display,"背光与绿调","Display"},{Sound,"声音与蓝牙","Sound & Bluetooth"},
- {SaverSettings,"屏保","Screen saver"},{Language,"语言","Language"},
+ {SaverSettings,"屏保","Screen saver"},{Network,"网络与时间","Network & time"},
  {Calibrate,"触摸校准","Calibration"},{Update,"系统更新","System update"},
- {Guide,"操作说明","Instructions"},{Credits,"关于","About"}};
+ {Guide,"操作说明","Instructions"},{Credits,"关于","About"},{Language,"语言","Language"}};
 const Item savers[]={
  {Street,"维尔汀街景","Street"},{Portrait,"经典来电","Incoming call"},
- {Rain,"暴雨将至","The Storm"},{Events,"街景随机事件","Street events"}};
+ {Rain,"暴雨将至","The Storm"},{DeskClock,"桌面时钟","Desk clock"},
+ {Events,"街景随机事件","Street events"}};
 const Item archive[]={
  {Classic,"经典动画","Classic"},{Storm,"暴雨将至","The Storm"},
  {Repeat,"持续播放","Loop playback"},{AutoPlay,"开机播放","Play on startup"}};
@@ -56,7 +57,7 @@ void turn(int delta){
 const char *value(Action a){
  switch(a){
  case Tone:return muted?"OFF":"ON";
- case Street:case Portrait:case Rain:return saver==a-Street?"*":nullptr;
+ case Street:case Portrait:case Rain:case DeskClock:return saver==a-Street?"*":nullptr;
  case Events:return surprises?"ON":"OFF";
  case Language:return englishUI?"EN":"ZH";
  case Repeat:return continuous?"ON":"OFF";
@@ -122,7 +123,9 @@ void draw(){
   if(!list){Shelf::text(12,y+12,help[i][englishUI]);continue;}
   if(i>=list->count)break;
   const Item &item=list->items[i];
-  bitmap(menuIcons+128*item.action,19,y+4,4,32,32,1,1);
+  if(item.action==Network)Desk::icon(0,19,y+4,2,1);
+  else if(item.action==DeskClock)Desk::icon(3,19,y+4,2,1);
+  else bitmap(menuIcons+128*item.action,19,y+4,4,32,32,1,1);
   lettering(62,y+8,uiText(item.zh,item.en));
   const char *v=value(item.action);
   if(v)lettering(299-strlen(v)*12,y+8,v);
@@ -140,7 +143,9 @@ void tap(int x,int y){
  if(i>=list->count)return;
  nextDraw=0;
  Action a=list->items[i].action;
+ if(NetTime::running&&(a==Printer||a==SpeakerLink||a==Update)){NetTime::cancel=true;return;}
  switch(a){
+ case Network:enter(NET_MENU);break;
  case Films:enter(ARCHIVE);break;
  case Inbox:Shelf::launch();break;
  case Printer:D1::open();break;
@@ -153,7 +158,7 @@ void tap(int x,int y){
  case Display:enter(LCD_MENU);break;
  case Sound:enter(SOUND_MENU);break;
  case SaverSettings:enter(SAVER_MENU);break;
- case Street:case Portrait:case Rain:{
+ case Street:case Portrait:case Rain:case DeskClock:{
   uint8_t choice=a-Street;
   if(saver!=choice){
    if(settings.putUChar("saver",choice)!=1){Serial.println("Saver save failed");break;}

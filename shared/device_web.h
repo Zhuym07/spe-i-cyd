@@ -1,0 +1,5 @@
+#pragma once
+// Each bootable image must serve its own offline UI. Share one copy per image.
+namespace DeviceWeb {
+static const char head[] = R"UI(<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>SPF-I</title><style>body{margin:auto;padding:20px;background:#eef1e4;color:#173b31;max-width:460px;font:16px/1.5 system-ui}header,button{background:#173b31;color:#d6f49d;padding:12px}header{font:14px monospace;letter-spacing:1px}h1{font-size:24px}p,footer{font-size:14px}input:not([type=checkbox]),button,select,textarea{box-sizing:border-box;width:100%;font:inherit;border:1px solid;border-radius:4px;padding:10px;margin:6px 0 14px}a{color:inherit}aside{background:#dfe9cf;padding:12px}form.choice{display:flex;gap:10px;margin-top:14px}form.choice button{flex:1;min-width:0}button.quiet{background:#e1e4df;color:#374740;border-color:#88958a}button.accept{background:#165139;color:#fff;border-color:#165139}</style><header>SPF-I &nbsp; / &nbsp; )UI";
+}
