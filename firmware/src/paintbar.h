@@ -55,7 +55,7 @@ static const uint16_t toolBits[][16]={
  {0x0000,0x0400,0x0c00,0x1c00,0x3ff0,0x7ffc,0xfffe,0x7c0e,0x3c07,0x1c03,0x0c03,0x0403,0x0006,0x003c,0x0038,0x0000}
 };
 void paintBar(){
- Shelf::text(5,3,sketch?String(scrollY/120+1)+"/5":"签名");
+ Shelf::text(5,3,chatPad?String("INK"):sketch?String(scrollY/120+1)+"/5":"签名");
  for(int k=0;k<3;k++){
   int x=41+34*k;
   bool hot=k==(eraser?1:0);

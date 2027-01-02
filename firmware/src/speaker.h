@@ -91,7 +91,7 @@ static bool init(){
     esp_bluedroid_init()!=ESP_OK || esp_bluedroid_enable()!=ESP_OK)return false;
  esp_bt_io_cap_t cap=ESP_BT_IO_CAP_NONE;
  esp_bt_gap_set_security_param(ESP_BT_SP_IOCAP_MODE,&cap,sizeof cap);
- esp_bt_dev_set_device_name("SPF-I");
+ esp_bt_dev_set_device_name(Identity::speaker);
  return esp_bt_gap_register_callback(gap)==ESP_OK &&
    esp_a2d_register_callback(profile)==ESP_OK &&
    esp_a2d_source_register_data_callback(audio)==ESP_OK &&
@@ -165,7 +165,7 @@ static void draw(){
 static void tap(int x,int y){
  if(state==Off && y>=152&&y<=192){
   change(Booting,uiText("正在开启","Starting"));if(!init())change(Failed,uiText("开启失败","Start failed"));
- }else if((state==Idle||state==Failed)&&y>=32&&y<57&&x>=198)ESP.restart();
+ }else if((state==Idle||state==Failed)&&y>=32&&y<57&&x>=198)Reboot::ask(Reboot::Audio);
  else if(state==Playing&&y>=114&&y<=152){
   if(muted){muted=false;settings.putBool("mute",false);}cue(4096);
  }else if(state>=Connecting&&state<=Playing&&y>=159&&y<=197)close();

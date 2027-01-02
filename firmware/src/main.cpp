@@ -3,6 +3,7 @@
 #include <DNSServer.h>
 #include <Preferences.h>
 #include <esp_ota_ops.h>
+void restartNotice();
 bool rescueError=false;
 void startRescue(bool card){
  auto r=esp_partition_find_first(ESP_PARTITION_TYPE_APP,ESP_PARTITION_SUBTYPE_APP_OTA_1,"rescue");
@@ -11,7 +12,7 @@ void startRescue(bool card){
  if(!r||r->address!=0x2b0000||r->size!=0x108000||!prefs.begin("spfOta",false))return;
  bool ok=prefs.putBool("card",card);
  prefs.end();
- if(ok&&esp_ota_set_boot_partition(r)==ESP_OK)ESP.restart();
+ if(ok&&esp_ota_set_boot_partition(r)==ESP_OK)restartNotice();
 }
 #include <atomic>
 #include <SPI.h>
@@ -61,7 +62,9 @@ int pressure(Point* point=nullptr){
 Preferences settings;
 
 uint8_t pixels[38400],beam[601];
-uint16_t strip[320*8], ramp[280], colors[8];
+constexpr int stripRows=4;
+static_assert(240%stripRows==0);
+uint16_t strip[320*stripRows], ramp[280], colors[8];
 int last=-1;
 uint32_t epoch,pausedAt;
 std::atomic<bool> photoMode{false};
@@ -79,7 +82,7 @@ void togglePhoto(uint32_t now){
 }
 
 TaskHandle_t player=nullptr;
-enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP,LCD_MENU,BT_MENU,ABOUT,PRINT_D1,SPLASH,SYSTEM_UPDATE,SOUND_MENU,SAVER_MENU,NET_MENU,CLOCK_SET};
+enum Screen {HOME,MENU,ARCHIVE,INBOX,IDLE,CAL,IDCARD,SCAN,OPTIONS,HELP,LCD_MENU,BT_MENU,ABOUT,PRINT_D1,SPLASH,SYSTEM_UPDATE,SOUND_MENU,SAVER_MENU,LINK20,NOTIFY,LINK_SWITCH,ALERTS,REBOOT_UI,NET_MENU,CLOCK_SET};
 enum Saver : uint8_t {StreetView,ClassicView,StormView,ClockView};
 uint8_t saver=StreetView;
 Screen screen=HOME;
@@ -156,6 +159,7 @@ inline const char* uiText(const char* zh,const char* en){return englishUI?en:zh;
 #include "reader.h"
 #include "english.h"
 namespace D1 {bool exclusive();}
+#include "restart_ui.h"
 #include "speaker.h"
 #include "../../shared/join.h"
 static void joinScreen(const char *title){
@@ -234,11 +238,30 @@ void backKey(){
  for(int i=0;i<6;i++)rect(237+i,223-i,2,2,0),rect(237+i,223+i,2,2,0);
 }
 bool inBackKey(Point p){return p.x>=220 && p.y>=205;}
+#include "link20.h"
+#include "notify.h"
+#include "link_switch.h"
+void Reboot::tap(int x,int y){
+ if(running||y<144||y>=192)return;
+ if(x>=12&&x<152){cancel();return;}
+ if(x<165||x>=308)return;
+ if(reason==Online||reason==CardUpdate){
+  startRescue(reason==CardUpdate);cancel();return;
+ }
+ if(reason==Recovery&&Notify::st)Notify::rememberMode(0);
+ if(reason==ToAudio&&settings.putUChar("linkNext",LinkSwitch::Audio)!=1){cancel();return;}
+ restartNotice();
+}
 #include "desk_clock.h"
 #include "net_time.h"
 void goBack(){
  if(screen==CLOCK_SET){enter(NET_MENU);return;}
  if(screen==NET_MENU){NetTime::back();return;}
+ if(screen==REBOOT_UI){Reboot::cancel();return;}
+ if(screen==LINK_SWITCH){LinkSwitch::cancel();return;}
+ if(screen==ALERTS){Notify::backList();return;}
+ if(screen==NOTIFY){Notify::forgetAsk=false;auto target=Notify::returnTo;Notify::returnTo=OPTIONS;if(target==IDLE)idleStart();else enter(target);return;}
+ if(screen==LINK20){Link20::back();return;}
  if(screen==HOME){classic=preferred;if(filmReturn==ARCHIVE)enter(ARCHIVE);else idleStart();return;}
  if(screen==SYSTEM_UPDATE||screen==SOUND_MENU||screen==SAVER_MENU){enter(OPTIONS);return;}
  if(screen==BT_MENU){enter(SOUND_MENU);return;}
@@ -250,6 +273,11 @@ void goBack(){
 }
 #include "navigation.h"
 void drawUI(){
+ if(screen==REBOOT_UI){Reboot::draw();return;}
+ if(screen==LINK_SWITCH){LinkSwitch::draw();return;}
+ if(screen==ALERTS){Notify::drawList();return;}
+ if(screen==NOTIFY){Notify::draw();return;}
+ if(screen==LINK20){Link20::draw();return;}
  if(screen==CLOCK_SET){Desk::draw();return;}
  if(screen==NET_MENU){NetTime::draw();backKey();return;}
  if(screen==SYSTEM_UPDATE){
@@ -313,18 +341,24 @@ void playFilm(bool chosen){
 void click(Point p){
  int x=p.x,y=p.y;
  if(screen==IDLE){enter(MENU);return;}
- if(screen==PRINT_D1&&D1::mode==D1::SizePanel){D1::tap(x,y);return;}
+ if((screen==PRINT_D1||Link20::inPad())&&D1::mode==D1::SizePanel){D1::tap(x,y);return;}
+ if(Link20::inPad()&&!inBackKey(p)){Link20::tapPad(x,y);return;}
+ if(screen==REBOOT_UI){Reboot::tap(x,y);return;}
  if(inBackKey(p)){goBack();return;}
+ if(screen==LINK_SWITCH){LinkSwitch::tap(x,y);return;}
+ if(screen==ALERTS){Notify::listTap(x,y);return;}
+ if(screen==NOTIFY){Notify::tap(x,y);return;}
+ if(screen==LINK20){Link20::tap(x,y);return;}
  if(screen==NET_MENU){NetTime::tap(x,y);return;}
  if(Navigation::active()){Navigation::tap(x,y);return;}
  if(screen==SYSTEM_UPDATE){
-  if(y>=131&&y<181&&((x>=12&&x<154)||(x>=164&&x<308)))startRescue(x>=164);
+  if(y>=131&&y<181&&((x>=12&&x<154)||(x>=164&&x<308)))Reboot::ask(x>=164?Reboot::CardUpdate:Reboot::Online);
   return;
  }
  if(screen==HOME)return;
  if(screen==PRINT_D1){D1::tap(x,y);return;}
- if(screen==INBOX&&Shelf::state==Shelf::READ&&y>=205&&x>=158&&x<222){if(NetTime::running){NetTime::cancel=true;return;}D1::fromBook();return;}
- if(screen==BT_MENU){if(D1::exclusive()){if(y>=121&&y<169)ESP.restart();}else Speaker::tap(x,y);return;}
+ if(screen==INBOX&&Shelf::state==Shelf::READ&&y>=205&&x>=158&&x<222){if(NetTime::running){NetTime::cancel=true;return;}if(!LinkSwitch::request(LinkSwitch::Book))D1::fromBook();return;}
+ if(screen==BT_MENU){if(D1::exclusive()){if(y>=121&&y<169)Reboot::ask(Reboot::ToAudio);}else Speaker::tap(x,y);return;}
  if(screen==INBOX){Shelf::click(x,y);return;}
  if(screen==LCD_MENU){
   if(y>204){if(x<128)setDisplay(4,0);}
@@ -349,6 +383,18 @@ static uint32_t frameCount=0;
 void render(int f){
  if(screen!=HOME)drawUI();
  else {last=f;Film::draw(classic,f);Navigation::hint(true);}
+ uint32_t age=millis()-Link20::alarm;
+ if(Link20::unread&&age<1800&&(screen==MENU||screen==IDLE||
+    (screen==LINK20&&(Link20::page==Link20::Desk||Link20::page==Link20::Mobile)))){
+  int x=278+(age<300?(300-age)/8:age>1500?(age-1500)/8:0);
+  int y=11;
+  if(x<=289){
+   rect(x-3,y-3,34,22);rect(x,y,28,16,0);rect(x+2,y+2,24,12);
+   for(int i=0;i<7;i++){rect(x+2*i,y+i,2,2,0);rect(x+26-2*i,y+i,2,2,0);}
+   if(age>480&&age<1230){rect(x+5,y-5,18,10,0);rect(x+8,y-2,12,1);rect(x+8,y+1,8,1);}
+  }
+ }
+ Notify::banner();
  int ms=screen!=HOME?2000+(millis()-uiTime)%10000:classic?f*100:f*1000/30;
  bool inv=!classic&&ms>=260&&ms<1760&&(ms-260)%500<120;
  auto color=[inv](int r,int g,int b){return inv?tinted(181-r,249-g,101-b):tinted(r,g,b);};
@@ -375,15 +421,18 @@ void render(int f){
  lcd.beginTransaction(SPISettings(preset==AUTO_LCD?27000000:20000000,MSBFIRST,SPI_MODE0));
  digitalWrite(CS,LOW);
  window(320,240);
- for(int y=0;y<240;y+=8){
-  for(int j=0;j<8;j++){
+ for(int y=0;y<240;y+=stripRows){
+  for(int j=0;j<stripRows;j++){
    int row=reverseRows?239-y-j:y+j;
-   int pos=row*320,b=screen==PRINT_D1?0:beam[300+row-line];
+   int pos=row*320,b=screen==PRINT_D1||screen==LINK20?0:beam[300+row-line];
    for(int x=0;x<320;x++,pos++){
     int k=(pixels[pos/2]>>((pos&1)*4))&7;
     int distance=(x-155)*(x-155)+(row-81)*(row-81);
     int shade=255-((distance*135+32768)>>16);
     if(!(row&1))shade-=(shade*18+500)/1000;
+    if(screen==LINK20&&Link20::page==Link20::Mobile&&Link20::qrN&&x>=4&&x<168&&row>=34&&row<198){
+     strip[320*j+x]=k?0:0xffff;continue;
+    }
     bool code=qrVisible&&unsigned(x-Join::left)<Join::box&&unsigned(row-Join::top)<Join::box;
     strip[320*j+x]=code?(k?0:0xffff):(k?colors[k]:ramp[shade+b]);
    }
@@ -462,7 +511,7 @@ void penLine(Point p,int radius){
     (!D1::sketch&&row==157&&i>=12&&i<308&&(i-12)%6<2?colors[3]:ramp[shade]);
    strip[n++]=__builtin_bswap16(c);
   }
-  if(n+w>2560||row==(reverseRows?t:b)){lcd.writeBytes((uint8_t*)strip,n*2);n=0;}
+  if(n+w>int(sizeof(strip)/sizeof(strip[0]))||row==(reverseRows?t:b)){lcd.writeBytes((uint8_t*)strip,n*2);n=0;}
  }
  digitalWrite(CS,HIGH);lcd.endTransaction();
 }
@@ -474,12 +523,12 @@ void gestures(){
  static int count=0;
 
  uint32_t now=millis();
- bool pen=D1::signing();
+ bool pen=D1::signing()||Link20::drawing();
  if(now-sampled<(pen?5:10))return;
  sampled=now;
  Point cur;
  int z=pressure(&cur);
- if(screen==PRINT_D1&&D1::mode==D1::SizePanel){
+ if((screen==PRINT_D1||Link20::inPad())&&D1::mode==D1::SizePanel){
   static bool drag=false;
   bool down=z>(raw?65:125);
   if(down){
@@ -530,7 +579,7 @@ void gestures(){
  }
  if(held&&raw&&!consumed&&origin==screen&&
     (screen!=IDLE||saver==ClockView)&&screen!=CAL&&screen!=SPLASH&&
-    !D1::signing()&&now-pressed>=850&&count>=2&&
+    !D1::signing()&&!Link20::drawing()&&now-pressed>=850&&count>=2&&
     abs(activeMap.map(tail).x-activeMap.map(first).x)<32&&
     abs(activeMap.map(tail).y-activeMap.map(first).y)<32){
   consumed=true;pendingTap=false;
@@ -551,6 +600,8 @@ void gestures(){
   if(!calibrated){startCal();return;}
   Point a=activeMap.map(first),b=activeMap.map(tail);
   int dx=b.x-a.x,dy=b.y-a.y;
+  if(Notify::touch(a,dx,dy))return;
+  if(screen==ALERTS&&max(abs(dx),abs(dy))>30){Notify::turnList((abs(dx)>abs(dy)?dx:dy)<0?1:-1);return;}
   bool home=screen==HOME||screen==IDLE;
   if(screen==INBOX&&Shelf::state==Shelf::READ&&abs(dx)>55&&abs(dx)>abs(dy)){
    Shelf::usedAt=now;Shelf::turn(dx<0);return;
@@ -592,6 +643,7 @@ static uint32_t trialStart=0;
 static void watchTrial(void*){
  if(uint32_t(millis()-beat.load())>15000)esp_restart();
 }
+static bool autoChecked=false;
 void setup(){
  beat=millis();
  esp_timer_create_args_t args={};
@@ -599,7 +651,7 @@ void setup(){
  ESP_ERROR_CHECK(esp_timer_create(&args,&guard));
  ESP_ERROR_CHECK(esp_timer_start_periodic(guard,500000));
 
- Serial.begin(115200);delay(200);Serial.println(About::version);
+ Serial.begin(115200);delay(200);Serial.println(About::version);Identity::init();
  for(int p:{4,16,17,33,5}){pinMode(p,OUTPUT);digitalWrite(p,HIGH);}
  pinMode(0,INPUT_PULLUP);pinMode(36,INPUT);
  pinMode(BL,OUTPUT);digitalWrite(BL,LOW);
@@ -616,8 +668,9 @@ void setup(){
  muted=settings.getBool("mute",false);
  touch.begin(25,39,32,33);pressure();
  initLCD(settings);NetTime::init();
+ if(saver==ClockView&&NetTime::profile.sync)NetTime::due=millis()+1200;
  for(int i=-300;i<=300;i++)beam[i+300]=roundf(20.4f*expf(-i*i/529.f));
- Shelf::testLayout();audioInit();loadMap();if(!calibrated)startCal();else if(saver==ClockView)idleStart();else enter(SPLASH);
+ Shelf::testLayout();audioInit();loadMap();if(LinkSwitch::resume()){autoChecked=true;return;}if(!calibrated)startCal();else if(saver==ClockView)idleStart();else enter(SPLASH);
 }
 void loop(){
  if(!stable){
@@ -634,15 +687,27 @@ void loop(){
   }else if(millis()-trialStart>30000)esp_restart();
  }
 
+ if(!autoChecked&&calibrated&&screen!=CAL&&screen!=SPLASH){
+  // Give an offline clock one bounded sync attempt before restoring Bluetooth.
+  bool waitForClock=screen==IDLE&&saver==ClockView&&NetTime::profile.sync&&
+    Desk::seconds()<0&&millis()-uiTime<4500&&int32_t(NetTime::due-millis())<5000;
+  if(!NetTime::running&&!waitForClock){
+   autoChecked=true;
+   if(!Notify::st&&!Link20::on&&!NetTime::ap)Notify::resumeLink();
+  }
+ }
+ Link20::tick();Notify::tick();
  Speaker::tick();D1::tick();NetTime::tick();
  gestures();
- if(screen==MENU&&millis()-menuActivity>=60000)idleStart();
+ if(screen==MENU&&!Notify::visible()&&millis()-menuActivity>=60000)idleStart();
  static uint32_t down=0;
  bool key=!digitalRead(0);
  if(D1::busy()){down=0;key=false;}if(key&&!down)down=millis();
  if(key && down && millis()-down>=4000)digitalWrite(RED,LOW);
  if(!key&&down){
   unsigned held=millis()-down;down=0;
+  if(held>40&&Link20::inPad())Link20::finishPad();
+  if(held>40&&Link20::phone)Link20::endPhone();
   if(held>40&&screen==INBOX)Shelf::close();
   if(held>=4000){
    preset=(preset+1)%PANEL_COUNT;
@@ -682,13 +747,13 @@ void loop(){
   if(continuous && !idleEvent){restart();t=0;}
   else {classic=preferred;idleStart();}
  }
- if(screen==IDLE&&saver==StreetView)events();
+ if(screen==IDLE&&saver==StreetView&&!Notify::visible())events();
  if(screen!=HOME){
-  digitalWrite(RED,HIGH);
+  digitalWrite(RED,!(Notify::visible()&&millis()-Notify::shownAt<2100&&(millis()-Notify::shownAt)%700<145));
   if(screen==INBOX&&!Shelf::dirty){delay(2);return;}
-  if(!nextDraw||(!D1::signing()&&!(screen==PRINT_D1&&D1::mode==D1::SizePanel)&&int32_t(millis()-nextDraw)>=0)){
+  if(!nextDraw||(!D1::signing()&&!Link20::drawing()&&!((screen==PRINT_D1||Link20::inPad())&&D1::mode==D1::SizePanel)&&int32_t(millis()-nextDraw)>=0)){
    bool desk=((screen==IDLE&&saver==ClockView)||screen==CLOCK_SET)&&millis()-activity>=506;
-   nextDraw=millis()+(desk?250:(screen==IDLE||screen==SCAN?66:150));render(0);backlight(true);
+   nextDraw=millis()+(Notify::visible()?35:desk?250:(screen==IDLE||screen==SCAN?66:150));render(0);backlight(true);
   }
   delay(1);return;
  }

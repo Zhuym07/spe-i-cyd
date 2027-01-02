@@ -33,6 +33,9 @@ def icons():
  monitor=symbol([[(14,21),(14,25)],[(7,25),(21,25)]],[(1,2,26,20)])
  street=symbol([],[(1,10,8,24),(8,3,17,24),(17,14,25,24),(11,7,13,9),(11,14,13,16)])
  result.extend([monitor,street,row(0,1),tile(1)])
+ radio=symbol([[(14,12),(14,26)],[(9,7),(6,12),(9,17)],[(19,7),(22,12),(19,17)],[(5,3),(1,12),(5,21)],[(23,3),(27,12),(23,21)]],[(12,10,16,14)])
+ phone=symbol([[(11,5),(16,5)],[(12,22),(15,22)]],[(6,1,21,26)])
+ result.extend([radio,phone])
  for icon in result:
   icon=icon.crop(icon.getbbox())
   im=Image.new('1',(32,32));im.paste(icon,((32-icon.width)//2,(32-icon.height)//2))

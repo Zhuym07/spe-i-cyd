@@ -163,7 +163,7 @@ static void tick(){
  }
  if(running){if(screen!=IDLE)cancel=true;return;}
  if(screen!=CLOCK_SET&&synced.exchange(false)){Desk::manual=false;nextDraw=0;}
- if(screen!=IDLE||!profile.sync||btStarted()||D1::exclusive()||D1::ap||int32_t(millis()-due)<0||
+ if(screen!=IDLE||Link20::on||Notify::st||!profile.sync||btStarted()||D1::exclusive()||D1::ap||int32_t(millis()-due)<0||
     millis()-uiTime<1000||ESP.getFreeHeap()<85000||ESP.getMaxAllocHeap()<22000)return;
  cancel=false;running=true;
  if(xTaskCreatePinnedToCore(worker,"desk-sync",8192,nullptr,1,nullptr,0)!=pdPASS){
@@ -231,6 +231,7 @@ static void tap(int x,int y){
  if(y>=164){zonePanel=true;return;}
  if(y>=124&&p.share){p.share=0;memset(p.id,0,sizeof p.id);save(p);return;}
  if(y>=85&&y<124&&p.ssid[0]){p.sync=!p.sync;save(p);return;}
+ if(LinkSwitch::request(LinkSwitch::Wifi))return;
  if(!btStarted()&&!D1::exclusive())start();
 }
 }

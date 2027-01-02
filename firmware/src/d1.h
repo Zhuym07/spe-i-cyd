@@ -20,7 +20,7 @@ Mode mode=Menu;
 using PenRow=uint8_t[38];
 PenRow* ink=nullptr;
 PenRow* tail[3]={};
-bool sketch=false;
+bool sketch=false,chatPad=false;
 int scrollY=0,extent=0;
 PenRow& rowAt(int y){return y<160?ink[y]:tail[y/160-1][y%160];}
 bool hasInk=false;
@@ -232,7 +232,7 @@ bool startBT(){
  if(esp_bt_controller_mem_release(ESP_BT_MODE_BLE)!=ESP_OK||esp_bt_controller_init(&c)||esp_bt_controller_enable(ESP_BT_MODE_CLASSIC_BT)||esp_bluedroid_init()||esp_bluedroid_enable())return false;
  esp_bt_io_cap_t cap=ESP_BT_IO_CAP_NONE;
  esp_bt_gap_set_security_param(ESP_BT_SP_IOCAP_MODE,&cap,sizeof cap);
- esp_bt_dev_set_device_name("SPF-I PRINT");
+ esp_bt_dev_set_device_name(Identity::printer);
  own=true;return !esp_bt_gap_register_callback(gap)&&!esp_spp_register_callback(spp)&&!esp_spp_init(ESP_SPP_MODE_CB);
 }
 uint8_t packet[970];
@@ -561,7 +561,7 @@ void tap(int x,int y){
  else if(mode==Config){
   if(y>=81&&y<123)beginJob(true,true);
   else if(y>=125&&y<165)beginJob(true);
-  else if(y>=167&&y<=205){if(x<192)profile=(profile+1)%3;else ESP.restart();}
+  else if(y>=167&&y<=205){if(x<192)profile=(profile+1)%3;else Reboot::ask(Reboot::Print);}
  }else if(mode==Found){
   if(y>=205&&x<160)offset=offset+4<count?offset+4:0;
   else if(y>=41&&y<201){int j=offset+(y-41)/40;if(j<count){
@@ -606,7 +606,7 @@ void draw(){
   rect(5,23,310,166);rect(6,24,308,164,0);
   if(!sketch)for(int i=12;i<308;i+=6)rect(i,157,2,1,3);
   for(int y=0;y<160;y++)for(int x=0;x<304;x++){int c=lcdInk(x,y);if(c)rect(8+x,26+y,1,1,c);}
-  if(sketch){
+  if(sketch&&!chatPad){
    for(int i=0;i<2;i++){
     btn(3+44*i,194,40,43,"");int xx=23+44*i,dir=i?1:-1;
     int c=scrollY==i*480?4:1;
@@ -617,7 +617,7 @@ void draw(){
    rect(141,194,76,43);text(englishUI?166:173,207,uiText("完成","Done"),216,0);
    for(int i=0;i<6;i++)rect(149+i,214+i,3,3,0);
    for(int i=0;i<13;i++)rect(154+i,219-i,3,3,0);
-  }else{btn(9,195,92,42,uiText("清空","Clear"));btn(111,195,103,42,uiText("完成","Done"));}
+  }else{btn(9,195,92,42,uiText("清空","Clear"));btn(111,195,103,42,chatPad?uiText("发送","Send"):uiText("完成","Done"));}
  }else if(mode==SizePanel){
   memset(pixels,0,sizeof pixels);sizePanel();
  }else if(mode==Proof){

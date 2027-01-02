@@ -3,15 +3,16 @@ void playFilm(bool);
 namespace Navigation {
 enum Action {Films,Inbox,Printer,Scan,Card,Settings,Classic,Storm,Repeat,AutoPlay,
  Display,Sound,Events,Language,Calibrate,Update,Guide,Credits,Tone,SpeakerLink,
- Report,Ticket,Warning,Drawing,Message,PrinterSetup,SaverSettings,Street,Portrait,Rain,DeskClock,Network};
+ Report,Ticket,Warning,Drawing,Message,PrinterSetup,SaverSettings,Street,Portrait,Rain,Radio20,PhoneAlerts,AlertList,DeskClock,Network};
 struct Item {Action action;const char *zh,*en;};
 const Item mainList[]={
- {Films,"动画档案","Animations"},{Inbox,"收件箱","Inbox"},
- {Printer,"打印终端","Printer"},{Scan,"信号扫描","Signal scan"},
+ {Films,"动画档案","Animations"},{AlertList,"通知","Alerts"},{Inbox,"收件箱","Inbox"},
+ {Radio20,"近场通讯","Radio"},{Printer,"打印终端","Printer"},{Scan,"信号扫描","Signal scan"},
  {Card,"身份卡","ID card"},{Settings,"设置","Settings"}};
 const Item options[]={
  {Display,"背光与绿调","Display"},{Sound,"声音与蓝牙","Sound & Bluetooth"},
- {SaverSettings,"屏保","Screen saver"},{Network,"网络与时间","Network & time"},
+ {PhoneAlerts,"手机通知","Phone alerts"},{SaverSettings,"屏保","Screen saver"},
+ {Network,"网络与时间","Network & time"},
  {Calibrate,"触摸校准","Calibration"},{Update,"系统更新","System update"},
  {Guide,"操作说明","Instructions"},{Credits,"关于","About"},{Language,"语言","Language"}};
 const Item savers[]={
@@ -56,8 +57,11 @@ void turn(int delta){
 }
 const char *value(Action a){
  switch(a){
+ case AlertList:return Notify::countTag();
+ case PhoneAlerts:return !Notify::st?nullptr:Notify::st->channel?"LINK":Notify::st->known?"AUTO":nullptr;
+ case Radio20:return Link20::unread?"NEW":Link20::on?"ON":nullptr;
  case Tone:return muted?"OFF":"ON";
- case Street:case Portrait:case Rain:case DeskClock:return saver==a-Street?"*":nullptr;
+ case Street:case Portrait:case Rain:case DeskClock:return saver==(a==DeskClock?ClockView:a-Street)?"*":nullptr;
  case Events:return surprises?"ON":"OFF";
  case Language:return englishUI?"EN":"ZH";
  case Repeat:return continuous?"ON":"OFF";
@@ -69,7 +73,7 @@ const char *value(Action a){
  }
 }
 #include "menu_art.h"
-static_assert(sizeof menuIcons==(Rain+1)*128,"Update menu icons");
+static_assert(sizeof menuIcons==(PhoneAlerts+1)*128,"Update menu icons");
 void bitmap(const uint8_t *src,int x,int y,int stride,int w,int h,int scale,int ink){
  for(int r=0;r<h;r++)for(int c=0;c<w;c++)
   if(src[stride*r+c/8]&(128>>(c%8)))rect(x+c*scale,y+r*scale,scale,scale,ink);
@@ -123,7 +127,8 @@ void draw(){
   if(!list){Shelf::text(12,y+12,help[i][englishUI]);continue;}
   if(i>=list->count)break;
   const Item &item=list->items[i];
-  if(item.action==Network)Desk::icon(0,19,y+4,2,1);
+  if(item.action==AlertList)Notify::envelope(22,y+11);
+  else if(item.action==Network)Desk::icon(0,19,y+4,2,1);
   else if(item.action==DeskClock)Desk::icon(3,19,y+4,2,1);
   else bitmap(menuIcons+128*item.action,19,y+4,4,32,32,1,1);
   lettering(62,y+8,uiText(item.zh,item.en));
@@ -143,12 +148,15 @@ void tap(int x,int y){
  if(i>=list->count)return;
  nextDraw=0;
  Action a=list->items[i].action;
- if(NetTime::running&&(a==Printer||a==SpeakerLink||a==Update)){NetTime::cancel=true;return;}
+ if(NetTime::running&&(a==Radio20||a==PhoneAlerts||a==Printer||a==SpeakerLink||a==Update)){NetTime::cancel=true;return;}
  switch(a){
- case Network:enter(NET_MENU);break;
+ case Network:Link20::stop();enter(NET_MENU);break;
  case Films:enter(ARCHIVE);break;
  case Inbox:Shelf::launch();break;
- case Printer:D1::open();break;
+ case AlertList:Notify::openList();break;
+ case PhoneAlerts:Notify::returnTo=OPTIONS;Link20::stop();enter(NOTIFY);break;
+ case Radio20:if(!LinkSwitch::request(LinkSwitch::Radio))Link20::open();break;
+ case Printer:if(LinkSwitch::request(LinkSwitch::Printer))break;Link20::stop();D1::open();break;
  case Scan:baseline();enter(SCAN);break;
  case Card:enter(IDCARD);break;
  case Settings:enter(OPTIONS);break;
@@ -159,7 +167,7 @@ void tap(int x,int y){
  case Sound:enter(SOUND_MENU);break;
  case SaverSettings:enter(SAVER_MENU);break;
  case Street:case Portrait:case Rain:case DeskClock:{
-  uint8_t choice=a-Street;
+  uint8_t choice=a==DeskClock?ClockView:a-Street;
   if(saver!=choice){
    if(settings.putUChar("saver",choice)!=1){Serial.println("Saver save failed");break;}
    saver=choice;
@@ -174,7 +182,7 @@ void tap(int x,int y){
  case Guide:enter(HELP);break;
  case Credits:enter(ABOUT);break;
  case Tone:toggle(muted,"mute");cue(4096);break;
- case SpeakerLink:enter(BT_MENU);break;
+ case SpeakerLink:if(LinkSwitch::request(LinkSwitch::Audio))break;Link20::stop();enter(BT_MENU);break;
  case Report:D1::chooseEntry(0);break;
  case Ticket:D1::chooseEntry(1);break;
  case Warning:D1::chooseEntry(2);break;
