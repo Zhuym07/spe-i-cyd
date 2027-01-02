@@ -30,7 +30,7 @@ full=out/'spf-i-v19.bin'
 full.write_bytes(blob)
 (out/'SPFI.UPD').write_bytes(upd)
 subprocess.run([sys.executable,'firmware/check_about.py',str(full)],check=True)
-info=dict(version='19.0.0',size=len(blob),sha256=sha256(blob).hexdigest(),partition=md5(part).hexdigest(),app=md5(app).hexdigest(),appSize=len(app),full=md5(blob).hexdigest(),head=md5(blob[:0x9000]).hexdigest(),tail=md5(blob[0xe000:]).hexdigest(),recovery=md5(rec).hexdigest(),otaSha256=sha256(upd).hexdigest())
+info=dict(version='19.1.0',size=len(blob),sha256=sha256(blob).hexdigest(),partition=md5(part).hexdigest(),app=md5(app).hexdigest(),appSize=len(app),full=md5(blob).hexdigest(),head=md5(blob[:0x9000]).hexdigest(),tail=md5(blob[0xe000:]).hexdigest(),recovery=md5(rec).hexdigest(),otaSha256=sha256(upd).hexdigest())
 (out/'v19.json').write_text(json.dumps(info,indent=2)+'\n')
 (out/'SHA256SUMS').write_text(info['sha256']+'  '+full.name+'\n'+info['otaSha256']+'  SPFI.UPD\n')
 print(info)

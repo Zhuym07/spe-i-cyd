@@ -16,12 +16,12 @@
 <meta name="twitter:image" content="https://spf-i.ckar.fly/img/spf-i-og.png">
 <meta name="twitter:image:alt" content="SPF-I 基金会联络器与撑伞的维尔汀像素画">
 <link rel="stylesheet" href="/style.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SPF-I 基金会联络器","alternateName":"SPF-I CYD Communicator","url":"https://spf-i.ckar.fly/","applicationCategory":"UtilitiesApplication","operatingSystem":"ESP32","softwareVersion":"19.0.0","processorRequirements":"ESP32-2432S028R, classic ESP32, 4 MB flash","description":"ESP32 CYD 触屏像素动画、涂鸦画廊、D1 蓝牙打印、TF 卡 TXT 阅读和网页刷写。","downloadUrl":"https://spf-i.ckar.fly/firmware/spf-i-v19.bin","sameAs":"https://github.com/Zhuym07/spf-i-cyd","license":"https://github.com/Zhuym07/spf-i-cyd/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"},"author":{"@type":"Person","name":"Zhuym07","url":"https://github.com/Zhuym07"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"SPF-I 基金会联络器","alternateName":"SPF-I CYD Communicator","url":"https://spf-i.ckar.fly/","applicationCategory":"UtilitiesApplication","operatingSystem":"ESP32","softwareVersion":"19.1.0","processorRequirements":"ESP32-2432S028R, classic ESP32, 4 MB flash","description":"ESP32 CYD 触屏像素动画、涂鸦画廊、D1 蓝牙打印、TF 卡 TXT 阅读和网页刷写。","downloadUrl":"https://spf-i.ckar.fly/firmware/spf-i-v19.bin","sameAs":"https://github.com/Zhuym07/spf-i-cyd","license":"https://github.com/Zhuym07/spf-i-cyd/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"CNY"},"author":{"@type":"Person","name":"Zhuym07","url":"https://github.com/Zhuym07"}}</script>
 </head><body>
 <header><div class="wrap bar"><a class="brand" href="/"><img width="32" height="32" src="/mark.svg" alt=""> SPF-I</a><nav><a href="#install"><span data-en="Flash">刷写</span></a><a href="#guide"><span data-en="Guide">操作指南</span></a><a href="#faq"><span data-en="FAQ">常见问题</span></a><a href="https://github.com/Zhuym07/spf-i-cyd">GitHub ↗</a><button id="language" type="button" hidden>English</button></nav></div></header>
 <main class="wrap">
 <section class="hero">
-<div><div class="kicker"><b></b> FIELD TERMINAL　/　V19.0.0</div>
+<div><div class="kicker"><b></b> FIELD TERMINAL　/　V19.1.0</div>
 <h1><span data-en="Foundation Communicator">基金会联络器</span></h1>
 <p class="lead"><span data-en="Meet Vertin on a 2.8-inch screen.">让维尔汀住进一块 2.8 英寸的小屏幕。</span><br><span data-en="Watch the Storm or read a few pages on the go.">上电看一场暴雨，等车时翻几页书。</span></p>
 <p class="sub"><span data-en="SPF-I portable communicator · An unofficial Reverse: 1999 fan project">SPF-I 型便携联络装置 · 《重返未来：1999》非官方同人项目</span></p>
@@ -38,7 +38,7 @@
 <ol><li><span data-en="Back up the firmware and close any serial monitors.">先备份原固件，关闭串口监视器。</span></li><li><span data-en="Connect a USB data cable and open this page in desktop Chrome or Edge.">用 USB 数据线连接，在桌面 Chrome 或 Edge 打开本页。</span></li><li><span data-en="Choose a mode, connect and select the serial port. Review the checks before confirming the write.">选择写入方式，点击连接，选中联络器的串口。检测通过后再确认写入。</span></li></ol>
 <p><span data-en="Your browser checks and writes the firmware locally. This page does not read the card or upload device data.">网页使用本地串口，固件校验和写入在浏览器内完成。网页不会读取 TF 卡文件或上传设备数据。</span></p>
 <a href="/firmware/SHA256SUMS"><span data-en="SHA-256 checksums">SHA-256 校验值</span></a>　<a href="https://github.com/Zhuym07/spf-i-cyd#install"><span data-en="Command line ↗">命令行安装 ↗</span></a></div>
-<div class="console"><div class="bar"><strong><span data-en="Firmware V19.0.0">固件 V19.0.0</span></strong><code>ESP32 / 4 MB</code></div>
+<div class="console"><div class="bar"><strong><span data-en="Firmware V19.1.0">固件 V19.1.0</span></strong><code>ESP32 / 4 MB</code></div>
 <label><input type="radio" name="mode" value="upgrade" checked><span data-en="Upgrade SPF-I">升级现有 SPF-I</span></label>
 <label><input type="radio" name="mode" value="full"><span data-en="First install or reset">首次安装或重置</span></label>
 <p id="warning"><span data-en="V19 updates the app. Migrating from V18 or LAB rewrites boot and recovery. Export every drawing to TF first. Calibration and PIN are preserved.">V19 升级只写应用。V18 和 LAB 首次迁移会重写引导和恢复区，旧画廊会丢失。请先逐张导出到 TF 卡。升级保留校准和 PIN。</span></p>

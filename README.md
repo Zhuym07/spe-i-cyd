@@ -17,7 +17,7 @@ SPF-I is a fan-made Reverse: 1999 pocket communicator for the 2.8-inch Cheap Yel
 | 音频 | GPIO26 板载功放，另接匹配的无源喇叭 |
 | 存储 | FAT32 microSD，CS 5、SCK 18、MISO 19、MOSI 23 |
 | 触控 | CS 33、CLK 25、MISO 39、MOSI 32，软件 SPI 独立于存储卡 |
-| 版本 | V19.0.0，保留 V10 阅读位置的按书迁移 |
+| 版本 | V19.1.0，保留 V10 阅读位置的按书迁移 |
 
 <a id="install"></a>
 ## 安装与更新

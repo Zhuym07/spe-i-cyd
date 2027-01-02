@@ -5,7 +5,7 @@ import path from 'node:path';
 const cmd=process.argv[2], priv=process.env.SPF_SIGNING_KEY;
 const pub='release/public.pem', dest='release/SPFI.UPD';
 const hash=data=>crypto.createHash('sha256').update(data).digest();
-const revision=190000, version='19.0.0';
+const revision=190100, version='19.1.0';
 if(cmd==='init'||cmd==='sign'){
  if(!priv||!path.relative(process.cwd(),path.resolve(priv)).startsWith('..'+path.sep))throw Error('Set SPF_SIGNING_KEY outside this checkout');
 }
